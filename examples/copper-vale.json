@@ -1,0 +1,11 @@
+{
+  "name": "The Copper Vale",
+  "towns": [
+    {"name": "Alderbridge", "population": 28, "fertility": 115},
+    {"name": "Saltmere", "population": 22, "fertility": 85},
+    {"name": "Highwatch", "population": 20, "fertility": 135}
+  ],
+  "max_population": 150,
+  "drought_chance": 18,
+  "raid_chance": 9
+}

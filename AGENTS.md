@@ -1,0 +1,3 @@
+# Engineering guardrails
+
+Read README and docs before changing core. Keep deterministic replay: no wall clock/network/LLM inside simulation. Keep causal parent IDs strictly earlier. Preserve resource conservation and single quest escrow. Validate every external input; never deserialize code or use eval/pickle. Bound CPU, memory, events and requests. Avoid hidden dependencies and network calls. Add tests for positive, negative, boundary and stale state. Check licensing and update provenance. Never claim unmeasured scalability or features. Do not publish credentials, personal data or generated test databases. Run all tests and benchmark representative changes. Maintain rollback checkpoints and update changelog.

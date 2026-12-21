@@ -1,0 +1,65 @@
+{
+  "python": "3.12.16",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "seed": 42,
+  "starting_agents": 10000,
+  "days": 365,
+  "seconds": 1.7425,
+  "days_per_second": 209.5,
+  "digest": "95ef9ba2047cfc14b131751ff947646b206954ee316343cbe8c4a6c19ded4a11",
+  "snapshot_verified": true,
+  "summary": {
+    "schema": 1,
+    "world": "Benchmark",
+    "seed": 42,
+    "day": 365,
+    "population": 10000,
+    "historical_agents": 10000,
+    "events": 114,
+    "quests": {
+      "completed": 13,
+      "cancelled": 1
+    },
+    "towns": [
+      {
+        "id": 1,
+        "name": "North",
+        "fertility": 100,
+        "food": 34532,
+        "treasury": 412724,
+        "drought": 3,
+        "threat": 0,
+        "weather_event": 112,
+        "shortage_event": 0,
+        "threat_event": 107,
+        "population": 3333
+      },
+      {
+        "id": 2,
+        "name": "South",
+        "fertility": 100,
+        "food": 59994,
+        "treasury": 402665,
+        "drought": 0,
+        "threat": 0,
+        "weather_event": 69,
+        "shortage_event": 0,
+        "threat_event": 76,
+        "population": 3333
+      },
+      {
+        "id": 3,
+        "name": "East",
+        "fertility": 100,
+        "food": 41845,
+        "treasury": 405484,
+        "drought": 0,
+        "threat": 0,
+        "weather_event": 113,
+        "shortage_event": 0,
+        "threat_event": 102,
+        "population": 3334
+      }
+    ]
+  }
+}

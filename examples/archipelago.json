@@ -1,0 +1,11 @@
+{
+  "name": "The Glassbound Isles",
+  "towns": [
+    {"name": "Banyan Reach", "population": 25, "fertility": 145, "food_days": 8},
+    {"name": "Cloud Harbor", "population": 20, "fertility": 75, "food_days": 3},
+    {"name": "Lantern Cay", "population": 15, "fertility": 110}
+  ],
+  "max_population": 130,
+  "drought_chance": 32,
+  "raid_chance": 15
+}

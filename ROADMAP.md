@@ -1,0 +1,27 @@
+# Open core, transparent development
+
+Our goal is a useful, testable simulation toolkit, not an impressive list of unimplemented systems.
+
+| Milestone | Deliverable | Evidence needed |
+|---|---|---|
+| 0.1 preview | Deterministic worlds, two causal quest types, inspector | Seeded tests, century run, documentation |
+| 0.2 | Modular rule packs and scenario schema, stable extension API | 3 community-authored scenario packs, migration tests |
+| 0.3 | Trade routes, factions, diplomacy, needs and richer relationships | Causal invariants, economy and demographic balance across 100 seeds |
+| 0.4 | Godot demo and typed SDK, integration sample | Install and playtest by independent developer |
+| 0.5 | Spatial actions, player intervention and quest acceptance | Validation, replay and integration tests |
+| 0.6 | Optional local LLM narration | Structured grounding, no canonical mutation, privacy/offline checks |
+| 0.9 | Scale, durable event journal, migrations, dedicated host hardening | Measured workloads, recovery drills, threat model |
+| 1.0 | Stable API + maintained docs and tutorials | Independent integrations, documented support policy |
+
+## Sponsorship strategy
+
+1. Publish a concise demo, reproducible seeds and benchmark methodology; never promise features that do not exist.
+2. Invite developers to try the 5-minute example. Collect issues using templates. Respond to defects and credit contributors.
+3. Publish a monthly public changelog and goals, honest status and use of sponsorship funds.
+4. Enroll through [GitHub Sponsors](https://github.com/sponsors/accounts). Philippines is listed as supported in GitHub's official documentation. Account owner must verify eligibility, complete profile, tax/banking details and 2FA, and receive approval.
+5. After approval, create `.github/FUNDING.yml` from the example, with the verified maintainer username. Do not advertise an active Sponsor profile before approval.
+6. Optional suggested tiers (USD/month; maintainer decides): $3 supporter (thanks), $10 builder (monthly progress and optional recognition), $25 patron (credits and feedback sessions as capacity permits), $100 studio (acknowledgement, no promised custom work or SLA).
+
+Success metrics to track: weekly active integrations reported voluntarily, time to first successful run, reproducible defect turnaround, external contributors, repeat sponsors, and release cadence. No bought stars, bots, spam, fake reviews, or gating fixes behind sponsorship. No sponsorship income is guaranteed.
+
+First 30 days: create repo, demonstrate preview, invite targeted feedback respectfully, fix onboarding bugs, publish first tagged preview. Next 60 days: deliver one useful integration and an externally authored scenario; publish roadmap progress and a maintainer update.

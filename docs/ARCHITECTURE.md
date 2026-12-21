@@ -1,0 +1,21 @@
+# Architecture and behavior
+
+The single-writer core is intentionally small. A fixed daily phase order is: weather/road events → work and food consumption → problem detection/quest issuance → quest assignment/resolution → annual demographic updates. The seeded Python PRNG is snapshotted completely. Identical initial world, Python runtime behavior, configuration, and intervention sequence produce identical canonical snapshot digests; cross-Python-version replay has not been verified.
+
+Events are chronological and every causal parent is an earlier event ID. Quest opening references a real need; accept references opening; outcome references accept/open and any completed delivery or patrol event. The narrative interface walks ancestors up to a bounded depth/count rather than filling gaps with fabricated details.
+
+## Economy and behavior model
+
+Food is produced by farmers and consumed per resident per day. Weather modifies production; food is capped at a warehouse reserve; raids remove food; transfers conserve stock. Merchants add limited outside-trade income, creating currency intentionally. Children/new arrivals start with money. Quest rewards are reserved from settlement treasury, paid once on completion or refunded on closure. No fully closed accounting economy is claimed.
+
+NPCs choose work/rest based on energy, jobs and age. Eligible guards, merchants and adventurers are scored by courage, skill, reputation, energy and proximity. Questing is virtual; travel time is abstracted. Relationships are small reciprocal affinity values, not a realistic social/romantic simulator. Memory stores the last 16 participating events. Demography uses annual birth/migration/death rules and a configured cap; role adaptation helps food crises. Scarcity cannot kill from starvation in v0.1, a deliberate stability simplification, not realistic demographics.
+
+## Storage and boundaries
+
+SQLite stores one complete, versioned JSON snapshot with SHA-256 checksum and revision. Transactions prevent partially written snapshots and stale writer overwrite. A checksum detects accidental corruption, not malicious tampering. Historical records are retained until safety limits; no compaction or migration is implemented. Checkpoint before long runs. A failed in-memory advance is not transactional; discard/reload on failure. Never load an untrusted database into a privileged process.
+
+IPC is local stdin/stdout with a versioned request protocol. It is explicitly trusted host control (no remote auth, not safe to expose directly to game clients). The local report escapes JSON data and renders only text, with restrictive CSP. No external URLs, telemetry or service dependencies in the runtime.
+
+## Extension boundaries
+
+Use Python composition, add tested rules to the core, or represent external rendering through the JSONL protocol. No executable mods or arbitrary dynamic plugin loading. The API is preview; stable extension contracts, event schema, migration, and SDKs are milestone work.

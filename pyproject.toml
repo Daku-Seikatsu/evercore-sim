@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "evercore-sim"
+version = "0.1.0"
+description = "Deterministic autonomous world simulation and causal quests"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+dependencies = []
+keywords = ["game-development", "simulation", "emergent-narrative", "npc", "procedural-generation"]
+
+[project.scripts]
+evercore = "evercore.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["evercore*"]
