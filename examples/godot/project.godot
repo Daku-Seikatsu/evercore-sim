@@ -1,0 +1,12 @@
+; Original EVERCORE reference client; requires Godot 4.
+config_version=5
+[application]
+config/name="EVERCORE Living Adventures"
+run/main_scene="res://main.tscn"
+[display]
+window/size/viewport_width=1000
+window/size/viewport_height=700
+window/stretch/mode="canvas_items"
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"

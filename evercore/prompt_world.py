@@ -316,7 +316,7 @@ class WorldPlan:
             unavailable=["Detailed user-specified geography, physical buildings and 3D rendering" if v=="Spatial geography, terrain and 3D rendering" else v for v in unavailable]
         return {"planner_version":1,"backend":self.backend,"model":self.model,"seed":self.seed,
                 "scenario":self.scenario.to_dict(),"initial_population":sum(t.population for t in self.scenario.towns),
-                "settlement_count":len(self.scenario.towns),"simulated_mechanics":list(MECHANICS)+(["Settlement factions, bilateral trust and paid food trade"] if self.scenario.trade_enabled else [])+(["Seeded terrain, route-based travel, landmark exploration"] if self.scenario.spatial_enabled else [])+(["NPC ambitions, adult households, elections and council policies"] if self.scenario.society_enabled else []),
+                "settlement_count":len(self.scenario.towns),"simulated_mechanics":list(MECHANICS)+(["Settlement factions, bilateral trust and paid food trade"] if self.scenario.trade_enabled else [])+(["Seeded terrain, route-based travel, landmark exploration"] if self.scenario.spatial_enabled else [])+(["NPC ambitions, adult households, elections and council policies"] if self.scenario.society_enabled else [])+(["Playable resident, travel, combat, inventory and quest claiming"] if self.scenario.adventure_enabled else []),
                 "lore":self.lore,"not_simulated":unavailable,"warnings":list(self.warnings)}
     def create_world(self,days=0):
         from .engine import World,MAX_ADVANCE

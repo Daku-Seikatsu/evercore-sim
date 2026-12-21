@@ -35,6 +35,7 @@ class Studio:
                 "events":[asdict(e) for e in reversed(w.events[-60:])] if w else [],
                 "chronicle":w.chronicle(5) if w else [],
                 "geography":w.geo.view(w) if w and w.geo else None,
+                "adventure": w.get_adventure() if w else None,
                 "society":w.society.view(w) if w and w.society else None,
                 "tracked": self.position(track) if track is not None and w and w.geo else None}
 
@@ -60,9 +61,9 @@ class Studio:
             raise
 
     def generate(self,req):
-        allowed={"op","prompt","backend","model","seed","trade","spatial","society"}
+        allowed={"op","prompt","backend","model","seed","trade","spatial","society","adventure"}
         if set(req)-allowed: raise ValueError("Unknown generation field")
-        if type(req.get("trade",True)) is not bool or type(req.get("spatial",False)) is not bool or type(req.get("society",False)) is not bool: raise ValueError("feature flags must be boolean")
+        if type(req.get("trade",True)) is not bool or type(req.get("spatial",False)) is not bool or type(req.get("society",False)) is not bool or type(req.get("adventure",False)) is not bool: raise ValueError("feature flags must be boolean")
         with self.lock:
             if self.world or self.generating or self.store.path.exists(): raise ValueError("World already exists; use a new database path")
             self.generating=True; self.error=""
@@ -70,7 +71,7 @@ class Studio:
             try:
                 plan=plan_world(req.get("prompt"),backend=req.get("backend","offline"),
                     model=req.get("model",DEFAULT_MODEL),seed=req.get("seed",42))
-                plan=replace(plan,scenario=replace(plan.scenario,trade_enabled=req.get("trade",True),spatial_enabled=req.get("spatial",False),society_enabled=req.get("society",False)))
+                plan=replace(plan,scenario=replace(plan.scenario,trade_enabled=req.get("trade",True),spatial_enabled=req.get("spatial",False) or req.get("adventure",False),society_enabled=req.get("society",False),adventure_enabled=req.get("adventure",False)))
                 w=plan.create_world()
                 with self.lock:
                     self.revision=self.store.create(w)
@@ -89,10 +90,20 @@ class Studio:
             self.generate(req)
             return {"accepted":True}
         with self.lock:
-            fields={"state":{"track"},"speed":{"speed"},"step":{"days"},"agents":{"after","town"},"quests":{"after","town"},"agent":{"id"},"quest":{"id"},"explain":{"id"}}
+            fields={"adventure_action":{"revision","command"},"state":{"track"},"speed":{"speed"},"step":{"days"},"agents":{"after","town"},"quests":{"after","town"},"agent":{"id"},"quest":{"id"},"explain":{"id"}}
             if op not in fields or set(req)-({"op"}|fields[op]): raise ValueError("Unknown operation or field")
             if op=="state": return self.state(req.get("track"))
             if self.world is None: raise ValueError("Generate a world first")
+            if op=="adventure_action":
+                if type(req.get("revision")) is not int or req["revision"]!=self.revision: raise ValueError("Stale world revision; refresh")
+                self.speed=0
+                try:
+                    self.world.adventure_action(req.get("command"))
+                    self.revision=self.store.save(self.world,self.revision)
+                except Exception:
+                    self.world,self.revision,_=self.store.load()
+                    raise
+                return self.state()
             if op=="speed":
                 speed=req.get("speed")
                 if type(speed) is not int or speed not in SPEEDS: raise ValueError("Invalid speed")

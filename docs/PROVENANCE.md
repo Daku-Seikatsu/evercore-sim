@@ -15,3 +15,5 @@
 - v0.5 terrain, pathfinding implementation, map rendering, travel and exploration are original code using Python/JavaScript standard facilities; no external map imagery or game assets included.
 
 - v0.6 motives, co-resident household, governance and career rules and Studio social inspector are original implementations. No third-party code or characters are bundled.
+
+- v0.7 original adventure state and Godot reference client use standard Python/GDScript and Godot's built-in controls and HTTPRequest; no copied or bundled external game assets. Godot is an independently installed development tool (not included in the Python package).

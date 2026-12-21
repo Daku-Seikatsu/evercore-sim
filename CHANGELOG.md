@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0 — Living Adventures preview
+
+- Opt-in persistent resident avatar, local travel and landmark exploration, deterministic road encounters, inventory, equipment, ration purchases and reputation.
+- Claim existing relief and patrol requests within a one-day competition window; the same escrow and NPC resolution rules apply.
+- Schema 6 with validated avatar/journey records; older saves retain their exact behavior.
+- Studio player controls and highlighted map marker; authenticated, revision-checked commands and JSONL actions.
+- Original Godot 4 reference client, visual demo and live SDK smoke script. See [ADVENTURES.md](docs/ADVENTURES.md).
+
 ## 0.6.0 — Living Societies preview
 
 - Seeded motivations and changing goals influence rest and quest assignment; relationship milestones and adult co-resident households with causal family births.

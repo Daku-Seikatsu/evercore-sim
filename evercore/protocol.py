@@ -7,13 +7,15 @@ def dispatch(world, request):
     if not isinstance(request, dict) or not isinstance(request.get("op"), str):
         raise ValueError("expected a request object with op")
     op = request["op"]
-    allowed = {"status":{"op"}, "advance":{"op","days"}, "events":{"op","after","limit","town","kind","quest"},
+    allowed = {"status":{"op"}, "adventure":{"op"}, "adventure_action":{"op","command"}, "advance":{"op","days"}, "events":{"op","after","limit","town","kind","quest"},
                "agents":{"op","after","limit","town","role","alive"},
                "quests":{"op","after","limit","town","status","kind"},
                "agent":{"op","id"},"quest":{"op","id"},"rules":{"op"},"society":{"op"},"social_agent":{"op","id"},
                "explain":{"op","event","limit"}, "chronicle":{"op","limit"}, "transfer_food":{"op","source","target","amount"}}
     if op not in allowed or set(request)-allowed[op]:
         raise ValueError("unsupported operation or fields")
+    if op=="adventure": return world.get_adventure()
+    if op=="adventure_action": return world.adventure_action(request.get("command"))
     if op=="status": return world.summary()
     if op=="advance": return world.advance(integer(request.get("days",1),1,365,"days"))
     if op=="explain": return world.explain(request.get("event"),request.get("limit",100))

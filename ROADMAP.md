@@ -10,7 +10,7 @@ Our goal is a useful, testable simulation toolkit, not an impressive list of uni
 | 0.4 preview | Live World Studio; opt-in settlement factions, adjacent food trade and bilateral trust | Local API, conservation, save/replay and security tests; independent browser and model acceptance needed |
 | 0.5 preview | Living Geography: terrain, travel, caravan escrow, exploration and map tracking | Conservation, seeded replay, HTTP/UI asset tests; browser/model acceptance outstanding |
 | 0.6 preview | Living Societies: motives, households, elections, policy budgets, profession changes and social observations | Conservation, replay, family and election validation; independent browser/model acceptance needed |
-| 0.7 | Godot demo and typed SDK, integration sample; spatial actions and player interaction | Install and playtest by independent developer |
+| 0.7 preview | Living Adventures: playable resident, journey, inventory, combat, quest competition; Godot demo and typed client | Headless SDK integration and HTTP tests; independent graphical playtest still needed |
 | 0.8 | Optional local LLM narration | Structured grounding, no canonical mutation, privacy/offline checks |
 | 0.9 | Scale, durable event journal, migrations, dedicated host hardening | Measured workloads, recovery drills, threat model |
 | 1.0 | Stable API + maintained docs and tutorials | Independent integrations, documented support policy |

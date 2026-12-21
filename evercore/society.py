@@ -166,6 +166,7 @@ class Society:
         pop=w._residents()
         busy={w.quests[q].agent for q in w._active.values() if w.quests[q].agent}
         if w.geo:busy|=w.geo.busy()
+        if w.adventure:busy|=w.adventure.busy()
         for tid,people in pop.items():
             if season or tid not in self.councils or not w.agents[self.councils[tid].leader].alive:self.elect(w,tid,people)
             if weekly:

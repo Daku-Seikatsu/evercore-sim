@@ -95,7 +95,7 @@ class Geography:
 
     def route(self,a,b): return self.path(self.towns[a],self.towns[b])
     def quest_path(self,w,q):
-        a=self.towns[w.agents[q.agent].town];b=self.towns[q.town]
+        a=self.towns[w.adventure.location if w.adventure and w.adventure.quest==q.id else w.agents[q.agent].town];b=self.towns[q.town]
         if q.kind=="relief":
             p=self.towns[q.donor]
             return self.path(a,p)+self.path(p,b)[1:]
@@ -122,6 +122,7 @@ class Geography:
 
     def dispatch_trade(self,w,route,seller,buyer,amount,pop):
         busy=self.busy()|{w.quests[q].agent for q in w._active.values() if w.quests[q].agent}
+        if w.adventure: busy |= w.adventure.reserved()
         people=[a for a in pop[seller.id] if a.alive and a.role=="merchant" and a.id not in busy and a.age>=16]
         if not people: return False
         actor=min(people,key=lambda a:a.id)
@@ -160,6 +161,7 @@ class Geography:
         # One bounded exploration per settlement, only unassigned adventurers.
         if w.day%7==1:
             busy=self.busy()|{w.quests[q].agent for q in w._active.values() if w.quests[q].agent}
+            if w.adventure: busy |= w.adventure.reserved()
             for tid,people in pop.items():
                 if tid in self.discovered or any(e.town==tid for e in self.expeditions.values()): continue
                 choices=[a for a in people if a.role=="adventurer" and a.age>=16 and a.id not in busy]
@@ -169,6 +171,7 @@ class Geography:
                 self.expeditions[a.id]=Expedition(a.id,tid,w.day,event)
 
     def marker(self,w,a):
+        if w.adventure and w.adventure.actor==a.id: return w.adventure.marker(w)
         for s in self.shipments.values():
             if s.actor==a.id:
                 path=self.route(s.seller,s.buyer);d=self.duration(path);elapsed=w.day-s.start
@@ -205,7 +208,8 @@ class Geography:
     def view(self,w):
         population=w._residents(); footprints=self.footprints(population)
         active=self.busy()|{w.quests[q].agent for q in w._active.values() if w.quests[q].agent}
-        chosen=[w.agents[i] for i in sorted(active) if w.agents[i].alive]
+        if w.adventure: active |= w.adventure.reserved()
+        chosen=[w.agents[i] for i in sorted(active,key=lambda i:(not (w.adventure and i==w.adventure.actor),i)) if w.agents[i].alive]
         chosen.extend(a for a in w.agents.values() if a.alive and a.id not in active and len(chosen)<MAX_MARKERS)
         markers=[]
         for a in chosen[:MAX_MARKERS]:

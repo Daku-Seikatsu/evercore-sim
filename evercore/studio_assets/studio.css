@@ -3,3 +3,5 @@
 #geo-controls{display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding:8px 12px;border-bottom:1px solid var(--line)}#tracking{font-size:12px;color:var(--accent)}#map.geo{height:500px;touch-action:none;background:#16251f}#map.geo #nodes{pointer-events:none}#map.geo .node{pointer-events:auto;width:100px;min-height:38px;font-size:11px}#map.geo canvas{cursor:grab}#map.geo canvas:active{cursor:grabbing}@media(max-width:850px){#map.geo{height:380px}#map.geo .node{width:80px}}
 
 #society-panel{margin-bottom:16px}#society-towns{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}#society-events{max-height:260px;min-height:48px}#society-towns button{margin-top:8px}
+
+.adventure-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0} #adventure-controls input{max-width:110px;margin-right:8px} #adventure-controls button:disabled{opacity:.45;cursor:not-allowed}

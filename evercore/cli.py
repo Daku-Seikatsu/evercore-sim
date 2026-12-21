@@ -23,6 +23,7 @@ def _prompt_options(parser):
     parser.add_argument("--model",default=DEFAULT_MODEL,help="Locally installed Ollama model")
     parser.add_argument("--ollama-port",type=int,default=DEFAULT_PORT,help="Loopback server port")
     parser.add_argument("--timeout",type=int,default=DEFAULT_TIMEOUT,help="Local AI request timeout in seconds")
+    parser.add_argument("--adventure",action="store_true",help="Enable playable avatar (implies geography)")
     parser.add_argument("--society",action="store_true",help="Enable NPC ambitions, households and governance")
     parser.add_argument("--spatial",action="store_true",help="Generate terrain and spatial journeys")
     parser.add_argument("--trade",action="store_true",help="Enable settlement factions and paid food trade")
@@ -41,8 +42,8 @@ def _prompt_command(a):
     prompt=read_prompt(a.prompt_file) if a.prompt_file else a.prompt
     plan=plan_world(prompt,backend=a.backend,model=a.model,port=a.ollama_port,
                     timeout=a.timeout,seed=a.seed,settlements=a.settlements,population=a.population)
-    if a.trade or a.spatial or a.society:
-        plan=replace(plan,scenario=replace(plan.scenario,trade_enabled=a.trade,spatial_enabled=a.spatial,society_enabled=a.society))
+    if a.trade or a.spatial or a.society or a.adventure:
+        plan=replace(plan,scenario=replace(plan.scenario,trade_enabled=a.trade,spatial_enabled=a.spatial or a.adventure,society_enabled=a.society,adventure_enabled=a.adventure))
     result=plan.to_dict()
     if a.command=="generate":
         world=plan.create_world(a.days)

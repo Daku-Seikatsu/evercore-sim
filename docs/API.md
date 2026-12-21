@@ -34,3 +34,7 @@ Launch `python -m evercore ipc copper.db` as a child process from a trusted game
 Responses contain `ok`, protocol `version` (1) and a `result` or error. `events` accepts an exclusive event ID cursor and limit 1–100. For compatibility the events operation uses `events` rather than `items`. All observation pages include `next` and `exhausted`. No arbitrary code or file paths in messages. `advance` limited to 365 days per command. Do not expose this adapter to public networks; authentication, per-world authorization, idempotency, quotas, encryption and authoritative gameplay validation are prerequisites for a service.
 
 A future Godot/.NET/Unity integration can launch or connect to a trusted host process, read summaries and events, and map town IDs to scene entities. Roblox requires a separately authenticated network host or a Luau port, not this local IPC. No SDK has been shipped yet.
+
+## Living Adventures (v0.7)
+
+Opt in with scenario `adventure_enabled=true` and `spatial_enabled=true` (CLI `--adventure` implies geography). Read `get_adventure()`; use explicit `adventure_action(command)` or JSONL operations `adventure` and `adventure_action`. Studio actions additionally require the current database revision. See [commands and Godot SDK](ADVENTURES.md).

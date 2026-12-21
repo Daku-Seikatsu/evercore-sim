@@ -46,8 +46,8 @@ function drawGeography(w,g,trade){
  }
  drawnMarkers=[];const dots=[...g.agents];if(tracked&&!dots.some(a=>a.id===tracked.id))dots.push(tracked);
  for(const a of dots){const [x,y]=point(a.x,a.y);if(x<0||y<0||x>width||y>height)continue;drawnMarkers.push({id:a.id,x,y});
-  ctx.fillStyle=a.id===trackedId?"#ffffff":a.activity==="caravan"?"#ffd166":a.activity==="quest travel"?"#f2a0a0":a.activity==="exploring"?"#9ee9ff":"#1c3020";
-  ctx.beginPath();ctx.arc(x,y,a.id===trackedId?5:Math.max(1.6,Math.min(3,unit*.16)),0,Math.PI*2);ctx.fill();
+  ctx.fillStyle=a.activity.startsWith("player")?"#ffed51":a.id===trackedId?"#ffffff":a.activity==="caravan"?"#ffd166":a.activity==="quest travel"?"#f2a0a0":a.activity==="exploring"?"#9ee9ff":"#1c3020";
+  ctx.beginPath();ctx.arc(x,y,a.id===trackedId||a.activity.startsWith("player")?5:Math.max(1.6,Math.min(3,unit*.16)),0,Math.PI*2);ctx.fill();
   if(a.id===trackedId){ctx.strokeStyle="#ffffff";ctx.lineWidth=1;ctx.beginPath();ctx.arc(x,y,8,0,Math.PI*2);ctx.stroke()}
  }
  $("tracking").textContent=trackedId?(tracked?tracked.name+" · "+tracked.activity:"Tracked NPC unavailable"):`${g.agents.length} NPC markers · ${g.cargo} food in transit`;
@@ -87,9 +87,33 @@ function renderSociety(s){
  if(!s.society.events.length)events.append(node("p","Society events will appear after the simulation advances."));
  s.society.events.forEach(e=>events.append(eventRow(e)))
 }
+async function playerAction(command){
+ try{render(await api("adventure_action",{revision:state.revision,command}));}catch(e){problem(e)}
+}
+function renderAdventure(s){
+ const panel=$("adventure-panel"),el=$("adventure-controls");panel.hidden=!s.adventure?.enabled;if(panel.hidden)return;clear(el);
+ const p=s.adventure.player;
+ if(!p){let id=node("input");id.type="number";id.min="1";id.value="1";id.setAttribute("aria-label","Resident ID");
+ el.append(node("p","Inspect a resident to find their ID, then join as an available adult. The world continues when nobody joins."),id,button("Join resident",()=>playerAction({action:"join",actor:Number(id.value)})));return}
+ const place=s.world.towns.find(t=>t.id===p.location);
+ el.append(node("h3",p.name+" · "+(p.alive?place.name:"Deceased")),node("p",`HP ${p.health} · Energy ${p.energy} · Gold ${p.gold} · Reputation ${p.reputation}`),
+ node("p",Object.entries(p.inventory).map(([k,v])=>k+": "+v+(p.equipped[k]?" (equipped)":"")).join(" · ")));
+ const row=node("div",undefined,"adventure-actions");el.append(row);
+ const add=(label,command)=>{let b=button(label,()=>playerAction(command));b.disabled=!p.can_act;row.append(b)};
+ if(p.journey)el.append(node("p","Journey: "+p.journey.kind+" · advance days to arrive."));
+ if(p.quest)el.append(node("p","Quest #"+p.quest+" underway. Advance time to resolve."));
+ if(p.alive&&!p.can_act&&!p.quest&&!p.journey)el.append(node("p","Action spent today. Advance one day."));
+ if(p.event)el.append(button("Trace last consequence",()=>explain(p.event)));
+ let dest=node("select");dest.setAttribute("aria-label","Travel destination");for(const t of s.world.towns.filter(t=>t.id!==p.location)){let o=node("option",t.name);o.value=t.id;dest.append(o)}
+ row.append(dest);let travel=button("Travel",()=>playerAction({action:"travel",town:Number(dest.value)}));travel.disabled=!p.can_act;row.append(travel);
+ add("Explore",{action:"explore"});add("Fight road threat",{action:"fight"});add("Rest",{action:"rest"});
+ for(const [item,cost] of [["ration",2],["blade",35],["armor",30]])add("Buy "+item+" ("+cost+"g)",{action:"buy",item});
+ for(const item of ["blade","armor"])add((p.equipped[item]?"Unequip ":"Equip ")+item,{action:"equip",item});add("Use ration",{action:"use",item:"ration"});
+ for(const quest of p.available)add("Claim quest #"+quest,{action:"claim",quest});
+}
 function render(s){let initial=!state?.world; if(state?.world && s.world && state.revision===s.revision && state.speed===s.speed && state.error===s.error){state=s;if(trackedId)drawMap(s.world,s.trade);return;} state=s;$("connection").textContent=s.generating?"Generating":"Local · saved";$("creator").hidden=!!s.world;$("dashboard").hidden=!s.world;$("generate").disabled=s.generating;$("generation-status").textContent=s.generating?"Planning your world…":s.error;if(!s.world)return;let w=s.world;$("world-title").textContent=w.world;$("clock").textContent="Day "+w.day;$("warning").textContent=s.error;metrics(w);
  document.querySelectorAll("[data-speed]").forEach(b=>{b.classList.toggle("active",Number(b.dataset.speed)===s.speed);b.setAttribute("aria-pressed",String(Number(b.dataset.speed)===s.speed))});
- drawMap(w,s.trade);renderSociety(s);const events=$("events");clear(events);s.events.forEach(e=>events.append(eventRow(e)));
+ drawMap(w,s.trade);renderSociety(s);renderAdventure(s);const events=$("events");clear(events);s.events.forEach(e=>events.append(eventRow(e)));
  const stories=$("stories");clear(stories);if(!s.chronicle.length)stories.append(node("p","Quest stories will appear after quests resolve."));s.chronicle.forEach(c=>{let x=node("div",undefined,"story");x.append(node("h3",c.title));c.events.slice(-3).forEach(e=>x.append(node("p",e.summary)));x.append(button("Trace outcome",()=>explain(c.events.at(-1).id)));stories.append(x)});
  if(s.plan){$("plan-panel").hidden=false;const x=$("plan-info");clear(x);x.append(node("p","Planner: "+s.plan.backend+" · "+(s.plan.model||"No model")),node("p",s.plan.lore));[...s.plan.warnings,...s.plan.not_simulated].forEach(v=>x.append(node("p",v)))}
  if(initial)loadPage();
@@ -101,7 +125,7 @@ function selectTown(id){town=id;cursor=0;drawMap(state.world,state.trade);loadPa
 $("all-towns").onclick=()=>selectTown(null);$("agents-tab").onclick=()=>{tab="agents";cursor=0;loadPage()};$("quests-tab").onclick=()=>{tab="quests";cursor=0;loadPage()};$("back").onclick=()=>{cursor=0;loadPage()};$("next").onclick=()=>{if(!exhausted){cursor=nextCursor;loadPage()}};
 document.querySelectorAll("[data-speed]").forEach(b=>b.onclick=async()=>{try{render(await api("speed",{speed:Number(b.dataset.speed)}));loadPage()}catch(e){problem(e)}});
 $("step").onclick=async()=>{try{render(await api("step",{days:1}));loadPage()}catch(e){problem(e)}};
-$("generate").onclick=async()=>{try{$("generate").disabled=true;await api("generate",{prompt:$("prompt").value,backend:$("backend").value,model:$("model").value,seed:Number($("seed").value),trade:$("trade").checked,spatial:$("spatial").checked,society:$("society").checked});await poll()}catch(e){problem(e);$("generate").disabled=false}};
+$("generate").onclick=async()=>{try{$("generate").disabled=true;await api("generate",{prompt:$("prompt").value,backend:$("backend").value,model:$("model").value,seed:Number($("seed").value),trade:$("trade").checked,spatial:$("spatial").checked,society:$("society").checked,adventure:$("adventure").checked});await poll()}catch(e){problem(e);$("generate").disabled=false}};
 function redraw(){if(state?.world)drawMap(state.world,state.trade)}
 function pan(dx,dy){trackedId=null;panX+=dx;panY+=dy;redraw()}
 $("zoom-in").onclick=()=>{zoom=Math.min(4,zoom*1.25);redraw()};$("zoom-out").onclick=()=>{zoom=Math.max(.75,zoom/1.25);redraw()};

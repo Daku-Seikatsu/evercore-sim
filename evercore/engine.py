@@ -41,6 +41,8 @@ class World:
         self.geo = Geography(self.scenario,self.seed) if self.scenario.spatial_enabled else None
         from .society import Society
         self.society=Society(self.seed) if self.scenario.society_enabled else None
+        from .adventure import Adventure
+        self.adventure = Adventure() if self.scenario.adventure_enabled else None
         for i, spec in enumerate(self.scenario.towns, 1):
             self.towns[i] = Town(i, spec.name, spec.fertility, spec.population * spec.food_days, spec.treasury)
             for n in range(spec.population):
@@ -185,6 +187,7 @@ class World:
         q.status = status
         q.outcome = self._emit(f"quest_{status}", q.town, actors, (q.accepted or q.opening, *extra),
             detail, q.id)
+        if self.adventure: self.adventure.quest_closed(self,q)
         del self._active[(q.town, q.kind)]
 
     def _quest_tick(self, pop):
@@ -202,9 +205,11 @@ class World:
                 self._close(q, "expired" if q.status == "open" else "failed", f"The request from {t.name} ran out of time.")
                 continue
             if q.status == "open":
+                if self.adventure and self.adventure.actor and self.agents[self.adventure.actor].alive and q.created==self.day:
+                    continue
                 # Any capable local or visiting adventurer can act without a player.
                 eligible = [a for people in pop.values() for a in people if a.age >= 16
-                    and a.role in ("adventurer", "merchant", "guard") and a.id not in busy
+                    and a.role in ("adventurer", "merchant", "guard") and a.id not in busy and (not self.adventure or a.id not in self.adventure.reserved())
                     and a.health >= r.assignment_health and a.energy >= r.assignment_energy]
                 if not eligible:
                     continue
@@ -313,9 +318,11 @@ class World:
                 self._weather_and_threats(t)
             busy = {self.quests[qid].agent for qid in self._active.values() if self.quests[qid].status == "accepted"}
             if self.geo: busy |= self.geo.busy()
+            if self.adventure: busy |= self.adventure.busy()
             for t in self.towns.values():
                 self._work_and_feed(t, pop[t.id], busy)
                 self._detect_needs(t, pop[t.id])
+            if self.adventure: self.adventure.tick(self)
             if self.geo: self.geo.tick(self,pop)
             if self.routes:
                 from .trade import tick_trade
@@ -342,7 +349,7 @@ class World:
 
     def summary(self):
         pop = self._residents()
-        return {"schema": 5 if self.society else 4 if self.geo else 3 if self.routes else SCHEMA, "rules": self.scenario.rules.name, "world": self.scenario.name, "seed": self.seed, "day": self.day,
+        return {"schema": 6 if self.adventure else 5 if self.society else 4 if self.geo else 3 if self.routes else SCHEMA, "rules": self.scenario.rules.name, "world": self.scenario.name, "seed": self.seed, "day": self.day,
             "population": sum(map(len, pop.values())), "historical_agents": len(self.agents),
             "events": len(self.events), "quests": dict(Counter(q.status for q in self.quests.values())),
             "towns": [{**asdict(t), "population": len(pop[t.id])} for t in self.towns.values()]}
@@ -392,11 +399,19 @@ class World:
         if not self.society:raise ValueError("Living Societies is not enabled")
         return self.society.agent(self,self.agents[integer(id,1,len(self.agents),"agent ID")])
 
+    def get_adventure(self):
+        return self.adventure.view(self) if self.adventure else {"enabled":False}
+
+    def adventure_action(self,command):
+        if not self.adventure: raise ValueError("Living Adventures is not enabled")
+        return self.adventure.action(self,command)
+
     def snapshot(self):
-        data = {"schema": 5 if self.society else 4 if self.geo else 3 if self.routes else SCHEMA, "scenario": self.scenario.to_dict(), "seed": self.seed, "day": self.day,
+        data = {"schema": 6 if self.adventure else 5 if self.society else 4 if self.geo else 3 if self.routes else SCHEMA, "scenario": self.scenario.to_dict(), "seed": self.seed, "day": self.day,
             "rng": self._rng.getstate(), "agents": [asdict(a) for a in self.agents.values()],
             "towns": [asdict(t) for t in self.towns.values()],
             "quests": [asdict(q) for q in self.quests.values()], "events": [asdict(e) for e in self.events]}
+        if self.adventure: data["adventure"]=self.adventure.snapshot()
         if self.society: data["society"]=self.society.snapshot()
         if self.geo: data["geography"]=self.geo.snapshot()
         if self.routes: data["routes"] = [asdict(r) for r in self.routes]

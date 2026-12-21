@@ -28,7 +28,10 @@ class Scenario:
     trade_enabled: bool = False
     spatial_enabled: bool = False
     society_enabled: bool = False
+    adventure_enabled: bool = False
     def __post_init__(self):
+        if type(self.adventure_enabled) is not bool or (self.adventure_enabled and not self.spatial_enabled):
+            raise ValueError("Living Adventures requires Living Geography")
         if type(self.trade_enabled) is not bool or type(self.spatial_enabled) is not bool or type(self.society_enabled) is not bool:
             raise ValueError('feature flags must be boolean')
         label(self.name, "world name")
@@ -52,6 +55,7 @@ class Scenario:
         integer(self.days_per_year, 30, 365, "days_per_year")
     def to_dict(self):
         data=asdict(self)
+        if not self.adventure_enabled: data.pop('adventure_enabled')
         if not self.society_enabled: data.pop('society_enabled')
         if not self.spatial_enabled: data.pop('spatial_enabled')
         if not self.trade_enabled: data.pop('trade_enabled')
