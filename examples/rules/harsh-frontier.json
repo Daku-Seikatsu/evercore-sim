@@ -1,0 +1,26 @@
+{
+  "name": "Harsh Frontier",
+  "climate": {
+    "drought_min_days": 9,
+    "drought_max_days": 24,
+    "drought_yield_divisor": 8,
+    "raid_min_threat": 50,
+    "raid_max_threat": 85,
+    "raid_loss_divisor": 3
+  },
+  "economy": {"warehouse_days": 14, "farm_base_yield": 3, "hunger_damage": 8},
+  "agents": {"work_energy_cost": 10, "quest_energy_cost": 8},
+  "quests": {
+    "relief_reward": 48,
+    "patrol_reward": 40,
+    "deadline_days": 14,
+    "duration_days": 3,
+    "shortage_days": 3,
+    "recovery_days": 5,
+    "donor_offer_days": 6,
+    "donor_keep_days": 3,
+    "convoy_days": 5,
+    "patrol_difficulty": 75
+  },
+  "demography": {"birth_divisor": 10, "migration_floor": 3}
+}

@@ -1,6 +1,7 @@
 import io
 import json
 import sqlite3
+from contextlib import closing
 import tempfile
 import unittest
 from pathlib import Path
@@ -40,7 +41,7 @@ class IOTests(unittest.TestCase):
         self.assertEqual(self.store.load()[2],100)
     def test_corruption(self):
         self.store.create(World())
-        with sqlite3.connect(self.store.path) as db:
+        with closing(sqlite3.connect(self.store.path)) as db, db:
             db.execute("UPDATE world SET payload='{}'")
         with self.assertRaisesRegex(ValueError,"checksum"): self.store.load()
     def test_protocol(self):

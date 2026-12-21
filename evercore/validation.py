@@ -3,6 +3,7 @@ from dataclasses import fields
 from .engine import SCHEMA, MAX_DAY, MAX_EVENTS, MAX_RECORDS, KINDS, TERMINAL
 from .model import Agent, Town, Quest, Event
 from .scenario import Scenario, integer, label, ROLES
+from .rules import MAX_FOOD
 
 def _record(cls, raw):
     if not isinstance(raw, dict) or set(raw) != {f.name for f in fields(cls)}:
@@ -20,10 +21,19 @@ def _ref(value, obj, name, zero=False):
     return value
 
 def restore_world(cls, data):
-    if not isinstance(data, dict) or set(data) != {"schema","scenario","seed","day","rng","agents","towns","quests","events"} or type(data["schema"]) is not int or data["schema"] != SCHEMA:
+    if not isinstance(data, dict) or set(data) != {"schema","scenario","seed","day","rng","agents","towns","quests","events"} or type(data["schema"]) is not int or data["schema"] not in (1,SCHEMA):
         raise ValueError("unsupported snapshot schema")
+    # Schema 1 used implicit balanced settings. Do not rewrite the caller's data.
+    scenario = data["scenario"]
+    if not isinstance(scenario,dict):
+        raise ValueError("invalid snapshot scenario")
+    if data["schema"] == 1 and "rules" in scenario:
+        raise ValueError("schema 1 cannot contain rules")
+    if data["schema"] == SCHEMA and "rules" not in scenario:
+        raise ValueError("schema 2 requires an embedded rule pack")
     w = cls.__new__(cls)
-    w.scenario = Scenario.from_dict(data["scenario"])
+    w.scenario = Scenario.from_dict(scenario)
+    rules = w.scenario.rules
     w.seed = integer(data["seed"], 0, 2**63-1, "seed")
     w.day = integer(data["day"], 0, MAX_DAY, "day")
     w.towns, w.agents, w.quests, w.events, w._active = {}, {}, {}, [], {}
@@ -32,7 +42,7 @@ def restore_world(cls, data):
         if i > len(w.scenario.towns) or type(t.id) is not int or t.id != i or t.name != w.scenario.towns[i-1].name or t.fertility != w.scenario.towns[i-1].fertility:
             raise ValueError("town mismatch")
         integer(t.fertility, 45, 200, "fertility")
-        for name, maximum in (("food", 240_000), ("treasury", 10**12), ("drought", 15), ("threat", 70)):
+        for name, maximum in (("food", MAX_FOOD), ("treasury", 10**12), ("drought", rules.climate.drought_max_days), ("threat", rules.climate.raid_max_threat)):
             integer(getattr(t, name), 0, maximum, name)
         w.towns[i] = t
     if len(w.towns) != len(w.scenario.towns):
@@ -111,19 +121,40 @@ def restore_world(cls, data):
         _ref(q.town, w.towns, "quest town")
         _ref(q.agent, w.agents, "quest agent", True)
         _ref(q.donor, w.towns, "quest donor", True)
-        integer(q.reward, 1, 30, "reward")
+        integer(q.reward, 1, rules.quests.relief_reward if q.kind=="relief" else rules.quests.patrol_reward, "reward")
         integer(q.created, 0, w.day, "created")
-        integer(q.deadline, q.created, q.created+10, "deadline")
-        integer(q.due, 0, q.deadline+2, "due")
+        integer(q.deadline, q.created+rules.quests.deadline_days, q.created+rules.quests.deadline_days, "deadline")
+        integer(q.due, 0, q.deadline+rules.quests.duration_days, "due")
         for name in ("cause","opening","accepted","outcome"):
             integer(getattr(q,name), 1 if name in ("cause","opening") else 0, len(w.events), name)
         if q.cause >= q.opening or w.events[q.opening-1].kind != "quest_opened" or w.events[q.opening-1].quest != q.id or w.events[q.opening-1].causes != (q.cause,):
             raise ValueError("invalid quest origin")
+        origin = w.events[q.cause-1]
+        opened = w.events[q.opening-1]
+        if origin.kind != ("food_shortage" if q.kind=="relief" else "road_raid") or origin.town != q.town or opened.town != q.town or opened.day != q.created:
+            raise ValueError("quest cause or opening mismatch")
+        if q.donor and (q.kind!="relief" or q.donor==q.town):
+            raise ValueError("invalid relief donor")
         if q.accepted and (q.accepted <= q.opening or w.events[q.accepted-1].kind != "quest_accepted" or w.events[q.accepted-1].quest != i or w.events[q.accepted-1].actors != (q.agent,)):
             raise ValueError("invalid acceptance")
+        if q.accepted:
+            accepted = w.events[q.accepted-1]
+            if not q.agent or accepted.town != q.town or accepted.causes != (q.opening,) or accepted.day+rules.quests.duration_days != q.due or accepted.day > q.deadline:
+                raise ValueError("invalid quest acceptance timeline")
+            if q.kind=="relief" and not q.donor:
+                raise ValueError("accepted relief requires donor")
+        elif q.agent or q.due or q.donor:
+            raise ValueError("unaccepted quest has assignment data")
+        if q.status in ("completed","failed","accepted") and not q.accepted:
+            raise ValueError("quest resolution requires acceptance")
+        if q.status=="expired" and q.accepted:
+            raise ValueError("accepted quest cannot expire")
         if q.status in TERMINAL:
             if not q.outcome or q.outcome <= (q.accepted or q.opening) or w.events[q.outcome-1].kind != f"quest_{q.status}" or w.events[q.outcome-1].quest != i:
                 raise ValueError("invalid quest outcome")
+            outcome=w.events[q.outcome-1]
+            if outcome.town != q.town or (q.accepted or q.opening) not in outcome.causes or outcome.actors != ((q.agent,) if q.agent else ()):
+                raise ValueError("invalid quest outcome linkage")
         else:
             if (q.town,q.kind) in w._active or q.outcome:
                 raise ValueError("invalid active quest")

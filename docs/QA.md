@@ -23,3 +23,20 @@ Raw output: [century](benchmarks/century-seed42.json), [1,000](benchmarks/1000-a
 - No multiplayer, production deployment, Godot/Unity/Roblox integration, or long-duration hosting claimed.
 
 Release decision: **local experimental preview suitable for developer evaluation; no production/multiplayer approval.** Public release subject to maintainer account access, name and licensing review. Sponsor income cannot be guaranteed.
+
+## v0.2 rerun — rule packs, recovery and observation API
+
+Local environment: Python 3.12.16, Linux x86_64. The v0.1 GitHub Actions run passed Linux/macOS (6 jobs) and failed Windows (3 jobs) because the corruption test retained an open SQLite connection. The v0.2 tests explicitly close connections; no assertion is removed or skipped. The fixed cross-platform matrix must be verified on GitHub before declaring green.
+
+- **46/46 local automated tests passed**, including 20 added tests.
+- Legacy replay: loaded a genuine v0.1 snapshot at day 45, advanced to day 90, removed only the new schema metadata, and matched the original day-90 SHA-256 exactly.
+- Balanced century: 70 initial residents, 36,500 days, 26,352 events, 3,147 completed quests, 150 living residents, exact snapshot restore. 3.4884 s on this execution environment.
+- 10,000 initial NPCs, 365 days: 2.097 s, exact snapshot restore.
+- Custom packs: 3 seeds each for Harsh Frontier and Peaceful Homestead, 10 simulated years per seed, all 6 snapshots restored exactly. Harsh completed 286, 288, 325 quests versus Peaceful 21, 69, 31. This is a sensitivity check, not narrative-quality certification.
+- CLI smoke: scenario validation, initialization with rule pack, run, agents/quests, backup, migration, and sample host IPC passed. Backup preserved revision and elapsed-time anchor; migration wrote a new checkpoint and left the original schema-1 database unchanged.
+- Browser visual test remains blocked in this execution environment. Regenerated the inspector and checked the data/JavaScript syntax.
+- Review: new configurations contain only validated scalar settings; no dynamic code, model calls or network endpoints. Observations limit scan to 5,000 and results to 100, return detached records. Backups use SQLite's consistent backup API and verify destination; database corruption is not authenticated against malicious modification. Production service requirements in SECURITY.md are unchanged.
+
+Raw output: [century](benchmarks/v0.2/century-seed42.json), [10k NPCs](benchmarks/v0.2/10000-agents-seed42.json), [custom rule packs](benchmarks/v0.2/rule-pack-batch.json).
+
+Release recommendation: **experimental developer preview**, not production or multiplayer. Existing scenario defaults preserve simulation outcomes; rule-pack format and APIs are not a stable v1 contract.

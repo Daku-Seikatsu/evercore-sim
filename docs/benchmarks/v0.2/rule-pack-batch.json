@@ -1,0 +1,379 @@
+[
+  {
+    "pack": "harsh-frontier",
+    "seed": 7,
+    "years": 10,
+    "seconds": 0.225,
+    "summary": {
+      "schema": 2,
+      "rules": "Harsh Frontier",
+      "world": "The Copper Vale",
+      "seed": 7,
+      "day": 3650,
+      "population": 119,
+      "historical_agents": 122,
+      "events": 2625,
+      "quests": {
+        "completed": 286,
+        "failed": 71,
+        "cancelled": 39,
+        "expired": 178,
+        "open": 1
+      },
+      "towns": [
+        {
+          "id": 1,
+          "name": "Alderbridge",
+          "fertility": 115,
+          "food": 138,
+          "treasury": 22157,
+          "drought": 0,
+          "threat": 0,
+          "weather_event": 2582,
+          "shortage_event": 2033,
+          "threat_event": 2568,
+          "population": 49
+        },
+        {
+          "id": 2,
+          "name": "Saltmere",
+          "fertility": 85,
+          "food": 4,
+          "treasury": 12948,
+          "drought": 0,
+          "threat": 0,
+          "weather_event": 2598,
+          "shortage_event": 1436,
+          "threat_event": 2527,
+          "population": 33
+        },
+        {
+          "id": 3,
+          "name": "Highwatch",
+          "fertility": 135,
+          "food": 150,
+          "treasury": 17991,
+          "drought": 0,
+          "threat": 0,
+          "weather_event": 2554,
+          "shortage_event": 0,
+          "threat_event": 2469,
+          "population": 37
+        }
+      ]
+    },
+    "restore_verified": true
+  },
+  {
+    "pack": "harsh-frontier",
+    "seed": 42,
+    "years": 10,
+    "seconds": 0.2688,
+    "summary": {
+      "schema": 2,
+      "rules": "Harsh Frontier",
+      "world": "The Copper Vale",
+      "seed": 42,
+      "day": 3650,
+      "population": 116,
+      "historical_agents": 121,
+      "events": 2580,
+      "quests": {
+        "completed": 288,
+        "failed": 51,
+        "cancelled": 38,
+        "expired": 169,
+        "open": 1
+      },
+      "towns": [
+        {
+          "id": 1,
+          "name": "Alderbridge",
+          "fertility": 115,
+          "food": 0,
+          "treasury": 24055,
+          "drought": 9,
+          "threat": 0,
+          "weather_event": 2572,
+          "shortage_event": 2282,
+          "threat_event": 2561,
+          "population": 45
+        },
+        {
+          "id": 2,
+          "name": "Saltmere",
+          "fertility": 85,
+          "food": 0,
+          "treasury": 14365,
+          "drought": 10,
+          "threat": 0,
+          "weather_event": 2573,
+          "shortage_event": 2022,
+          "threat_event": 2429,
+          "population": 33
+        },
+        {
+          "id": 3,
+          "name": "Highwatch",
+          "fertility": 135,
+          "food": 11,
+          "treasury": 16461,
+          "drought": 0,
+          "threat": 0,
+          "weather_event": 2559,
+          "shortage_event": 2243,
+          "threat_event": 2339,
+          "population": 38
+        }
+      ]
+    },
+    "restore_verified": true
+  },
+  {
+    "pack": "harsh-frontier",
+    "seed": 93,
+    "years": 10,
+    "seconds": 0.2552,
+    "summary": {
+      "schema": 2,
+      "rules": "Harsh Frontier",
+      "world": "The Copper Vale",
+      "seed": 93,
+      "day": 3650,
+      "population": 110,
+      "historical_agents": 112,
+      "events": 2741,
+      "quests": {
+        "completed": 325,
+        "cancelled": 42,
+        "failed": 73,
+        "expired": 118
+      },
+      "towns": [
+        {
+          "id": 1,
+          "name": "Alderbridge",
+          "fertility": 115,
+          "food": 1,
+          "treasury": 17088,
+          "drought": 0,
+          "threat": 0,
+          "weather_event": 2695,
+          "shortage_event": 2187,
+          "threat_event": 2704,
+          "population": 45
+        },
+        {
+          "id": 2,
+          "name": "Saltmere",
+          "fertility": 85,
+          "food": 5,
+          "treasury": 19100,
+          "drought": 0,
+          "threat": 0,
+          "weather_event": 2732,
+          "shortage_event": 2421,
+          "threat_event": 2719,
+          "population": 30
+        },
+        {
+          "id": 3,
+          "name": "Highwatch",
+          "fertility": 135,
+          "food": 196,
+          "treasury": 15666,
+          "drought": 0,
+          "threat": 0,
+          "weather_event": 2709,
+          "shortage_event": 0,
+          "threat_event": 2671,
+          "population": 35
+        }
+      ]
+    },
+    "restore_verified": true
+  },
+  {
+    "pack": "peaceful-homestead",
+    "seed": 7,
+    "years": 10,
+    "seconds": 0.2113,
+    "summary": {
+      "schema": 2,
+      "rules": "Peaceful Homestead",
+      "world": "The Copper Vale",
+      "seed": 7,
+      "day": 3650,
+      "population": 150,
+      "historical_agents": 153,
+      "events": 584,
+      "quests": {
+        "completed": 21
+      },
+      "towns": [
+        {
+          "id": 1,
+          "name": "Alderbridge",
+          "fertility": 115,
+          "food": 957,
+          "treasury": 5132,
+          "drought": 0,
+          "threat": 1,
+          "weather_event": 575,
+          "shortage_event": 0,
+          "threat_event": 57,
+          "population": 66
+        },
+        {
+          "id": 2,
+          "name": "Saltmere",
+          "fertility": 85,
+          "food": 231,
+          "treasury": 1428,
+          "drought": 0,
+          "threat": 1,
+          "weather_event": 577,
+          "shortage_event": 0,
+          "threat_event": 6,
+          "population": 45
+        },
+        {
+          "id": 3,
+          "name": "Highwatch",
+          "fertility": 135,
+          "food": 1092,
+          "treasury": 2440,
+          "drought": 0,
+          "threat": 1,
+          "weather_event": 569,
+          "shortage_event": 0,
+          "threat_event": 15,
+          "population": 39
+        }
+      ]
+    },
+    "restore_verified": true
+  },
+  {
+    "pack": "peaceful-homestead",
+    "seed": 42,
+    "years": 10,
+    "seconds": 0.2642,
+    "summary": {
+      "schema": 2,
+      "rules": "Peaceful Homestead",
+      "world": "The Copper Vale",
+      "seed": 42,
+      "day": 3650,
+      "population": 150,
+      "historical_agents": 153,
+      "events": 865,
+      "quests": {
+        "completed": 69
+      },
+      "towns": [
+        {
+          "id": 1,
+          "name": "Alderbridge",
+          "fertility": 115,
+          "food": 1220,
+          "treasury": 7780,
+          "drought": 3,
+          "threat": 1,
+          "weather_event": 865,
+          "shortage_event": 0,
+          "threat_event": 75,
+          "population": 66
+        },
+        {
+          "id": 2,
+          "name": "Saltmere",
+          "fertility": 85,
+          "food": 126,
+          "treasury": 575,
+          "drought": 0,
+          "threat": 1,
+          "weather_event": 827,
+          "shortage_event": 0,
+          "threat_event": 9,
+          "population": 45
+        },
+        {
+          "id": 3,
+          "name": "Highwatch",
+          "fertility": 135,
+          "food": 1092,
+          "treasury": 1572,
+          "drought": 0,
+          "threat": 1,
+          "weather_event": 843,
+          "shortage_event": 0,
+          "threat_event": 5,
+          "population": 39
+        }
+      ]
+    },
+    "restore_verified": true
+  },
+  {
+    "pack": "peaceful-homestead",
+    "seed": 93,
+    "years": 10,
+    "seconds": 0.2381,
+    "summary": {
+      "schema": 2,
+      "rules": "Peaceful Homestead",
+      "world": "The Copper Vale",
+      "seed": 93,
+      "day": 3650,
+      "population": 150,
+      "historical_agents": 155,
+      "events": 666,
+      "quests": {
+        "completed": 31
+      },
+      "towns": [
+        {
+          "id": 1,
+          "name": "Alderbridge",
+          "fertility": 115,
+          "food": 1428,
+          "treasury": 3848,
+          "drought": 0,
+          "threat": 1,
+          "weather_event": 662,
+          "shortage_event": 0,
+          "threat_event": 28,
+          "population": 66
+        },
+        {
+          "id": 2,
+          "name": "Saltmere",
+          "fertility": 85,
+          "food": 714,
+          "treasury": 1882,
+          "drought": 3,
+          "threat": 1,
+          "weather_event": 664,
+          "shortage_event": 0,
+          "threat_event": 17,
+          "population": 45
+        },
+        {
+          "id": 3,
+          "name": "Highwatch",
+          "fertility": 135,
+          "food": 1092,
+          "treasury": 1549,
+          "drought": 0,
+          "threat": 1,
+          "weather_event": 659,
+          "shortage_event": 0,
+          "threat_event": 4,
+          "population": 39
+        }
+      ]
+    },
+    "restore_verified": true
+  }
+]

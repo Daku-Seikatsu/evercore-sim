@@ -1,0 +1,68 @@
+{
+  "python": "3.12.16",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "seed": 42,
+  "starting_agents": 70,
+  "days": 36500,
+  "seconds": 3.4884,
+  "days_per_second": 10463.1,
+  "digest": "998c6bd950d80928d14f7bc7784d1978ac509eec0214d4a193052ca26242a558",
+  "snapshot_verified": true,
+  "summary": {
+    "schema": 2,
+    "rules": "Balanced",
+    "world": "The Copper Vale",
+    "seed": 42,
+    "day": 36500,
+    "population": 150,
+    "historical_agents": 340,
+    "events": 26352,
+    "quests": {
+      "completed": 3147,
+      "failed": 625,
+      "expired": 1055,
+      "cancelled": 335
+    },
+    "towns": [
+      {
+        "id": 1,
+        "name": "Alderbridge",
+        "fertility": 115,
+        "food": 1026,
+        "treasury": 597125,
+        "drought": 0,
+        "threat": 0,
+        "weather_event": 26335,
+        "shortage_event": 0,
+        "threat_event": 26321,
+        "population": 57
+      },
+      {
+        "id": 2,
+        "name": "Saltmere",
+        "fertility": 85,
+        "food": 392,
+        "treasury": 149998,
+        "drought": 0,
+        "threat": 0,
+        "weather_event": 26339,
+        "shortage_event": 0,
+        "threat_event": 26302,
+        "population": 40
+      },
+      {
+        "id": 3,
+        "name": "Highwatch",
+        "fertility": 135,
+        "food": 506,
+        "treasury": 374758,
+        "drought": 4,
+        "threat": 0,
+        "weather_event": 26340,
+        "shortage_event": 0,
+        "threat_event": 26268,
+        "population": 53
+      }
+    ]
+  }
+}

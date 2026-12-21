@@ -4,8 +4,8 @@ Our goal is a useful, testable simulation toolkit, not an impressive list of uni
 
 | Milestone | Deliverable | Evidence needed |
 |---|---|---|
-| 0.1 preview | Deterministic worlds, two causal quest types, inspector | Seeded tests, century run, documentation |
-| 0.2 | Modular rule packs and scenario schema, stable extension API | 3 community-authored scenario packs, migration tests |
+| 0.1 preview — published | Deterministic worlds, two causal quest types, inspector | Seeded tests, century run, documentation |
+| 0.2 preview | Declarative rule packs, validated save migration, host observations, backup | 3 original settings (Balanced + 2 packs), fixture migration, benchmark runs; community contributions still needed |
 | 0.3 | Trade routes, factions, diplomacy, needs and richer relationships | Causal invariants, economy and demographic balance across 100 seeds |
 | 0.4 | Godot demo and typed SDK, integration sample | Install and playtest by independent developer |
 | 0.5 | Spatial actions, player intervention and quest acceptance | Validation, replay and integration tests |

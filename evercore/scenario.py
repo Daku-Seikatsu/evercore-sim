@@ -1,20 +1,12 @@
 """Data-only world authoring. No dynamic imports or arbitrary code."""
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 import json
 from pathlib import Path
 
 MAX_INPUT = 128_000
 MAX_AGENTS = 10_000
 ROLES = ("farmer", "merchant", "guard", "adventurer", "artisan")
-def integer(value, lo, hi, label):
-    if type(value) is not int or not lo <= value <= hi:
-        raise ValueError(f"{label} must be an integer in [{lo}, {hi}]")
-    return value
-
-def label(value, field):
-    if not isinstance(value, str) or not 1 <= len(value) <= 80 or not value.strip() or any(ord(c) < 32 for c in value):
-        raise ValueError(f"{field} must contain 1–80 printable characters")
-    return value
+from .rules import RulePack, integer, label
 
 @dataclass(frozen=True, slots=True)
 class TownSpec:
@@ -32,8 +24,13 @@ class Scenario:
     drought_chance: int = 18  # per 1000 per town per day
     raid_chance: int = 9
     days_per_year: int = 365
+    rules: RulePack = field(default_factory=RulePack)
     def __post_init__(self):
         label(self.name, "world name")
+        if not isinstance(self.rules,RulePack):
+            raise ValueError("rules must be a validated RulePack")
+        if not isinstance(self.towns,tuple) or any(type(t) is not TownSpec for t in self.towns):
+            raise ValueError("towns must be a tuple of TownSpec")
         if not 2 <= len(self.towns) <= 32:
             raise ValueError("2–32 settlements required")
         if len({t.name for t in self.towns}) != len(self.towns):
@@ -55,7 +52,8 @@ class Scenario:
         if not isinstance(raw, dict) or not isinstance(raw.get("towns"), (list, tuple)):
             raise ValueError("scenario requires a towns array")
         try:
-            return cls(**{**raw, "towns": tuple(TownSpec(**t) for t in raw["towns"])})
+            return cls(**{**raw, "towns": tuple(TownSpec(**t) for t in raw["towns"]),
+                          "rules": RulePack.from_dict(raw.get("rules",{}))})
         except (TypeError, KeyError) as exc:
             raise ValueError("invalid scenario fields") from exc
     @classmethod

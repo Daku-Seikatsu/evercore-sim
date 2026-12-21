@@ -1,6 +1,5 @@
 """Versioned local JSONL IPC adapter. No HTTP listener or remote authentication."""
 import json
-from dataclasses import asdict
 from .scenario import integer
 MAX_LINE = 8192
 
@@ -8,7 +7,10 @@ def dispatch(world, request):
     if not isinstance(request, dict) or not isinstance(request.get("op"), str):
         raise ValueError("expected a request object with op")
     op = request["op"]
-    allowed = {"status":{"op"}, "advance":{"op","days"}, "events":{"op","after","limit"},
+    allowed = {"status":{"op"}, "advance":{"op","days"}, "events":{"op","after","limit","town","kind","quest"},
+               "agents":{"op","after","limit","town","role","alive"},
+               "quests":{"op","after","limit","town","status","kind"},
+               "agent":{"op","id"},"quest":{"op","id"},"rules":{"op"},
                "explain":{"op","event","limit"}, "chronicle":{"op","limit"}, "transfer_food":{"op","source","target","amount"}}
     if op not in allowed or set(request)-allowed[op]:
         raise ValueError("unsupported operation or fields")
@@ -17,9 +19,15 @@ def dispatch(world, request):
     if op=="explain": return world.explain(request.get("event"),request.get("limit",100))
     if op=="transfer_food": return {"event":world.transfer_food(request.get("source"),request.get("target"),request.get("amount"))}
     if op=="chronicle": return world.chronicle(request.get("limit",10))
-    after=integer(request.get("after",0),0,len(world.events),"after")
-    limit=integer(request.get("limit",50),1,100,"limit")
-    return {"events":[asdict(e) for e in world.events[after:after+limit]],"next":min(after+limit,len(world.events))}
+    if op=="agent": return world.get_agent(request.get("id"))
+    if op=="quest": return world.get_quest(request.get("id"))
+    if op=="rules": return world.scenario.rules.to_dict()
+    filters={k:v for k,v in request.items() if k!="op"}
+    if op=="agents": return world.query_agents(**filters)
+    if op=="quests": return world.query_quests(**filters)
+    page=world.query_events(**filters)
+    # Backwards-compatible "events" key with additive exhausted flag.
+    return {"events":page["items"],"next":page["next"],"exhausted":page["exhausted"]}
 
 def serve(world, source, target):
     """Binary input, text output. EOF exits. Oversized lines terminate session."""

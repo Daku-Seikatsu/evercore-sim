@@ -6,8 +6,9 @@ import json
 import random
 from .model import Agent, Town, Quest, Event
 from .scenario import Scenario, integer, ROLES
+from .rules import MAX_FOOD
 
-SCHEMA = 1
+SCHEMA = 2
 MAX_DAY = 365_000
 MAX_EVENTS = 1_000_000
 MAX_ADVANCE = 36_500
@@ -72,85 +73,93 @@ class World:
         return result
 
     def _weather_and_threats(self, t):
+        r = self.scenario.rules.climate
         if t.drought:
             t.drought -= 1
             if not t.drought:
                 self._emit("rain_returns", t.id, causes=(t.weather_event,), summary=f"Rain returned to {t.name}.")
         elif self._rng.randrange(1000) < self.scenario.drought_chance:
-            t.drought = self._rng.randrange(5, 16)
+            t.drought = self._rng.randrange(r.drought_min_days, r.drought_max_days+1)
             t.weather_event = self._emit("drought", t.id, summary=f"A drought struck {t.name}; harvests will shrink.")
         if not t.threat and self._rng.randrange(1000) < self.scenario.raid_chance:
-            t.threat = self._rng.randrange(30, 70)
-            lost = t.food // 5
+            t.threat = self._rng.randrange(r.raid_min_threat,r.raid_max_threat+1)
+            lost = t.food // r.raid_loss_divisor
             t.food -= lost
             t.threat_event = self._emit("road_raid", t.id, summary=f"Road raiders took {lost} food from {t.name}.")
 
     def _work_and_feed(self, t, people, busy):
+        r = self.scenario.rules
         # One action per resident per day; questing residents cannot also work.
         workers = [a for a in people if a.id not in busy and a.age >= 16]
         for a in workers:
-            if a.energy < 35:
+            if a.energy < r.agents.rest_threshold:
                 a.action = "rest"
-                a.energy = min(100, a.energy + 32)
+                a.energy = min(100, a.energy + r.agents.rest_gain)
             else:
                 a.action = f"work:{a.role}"
-                a.energy = max(0, a.energy - 8)
+                a.energy = max(0, a.energy - r.agents.work_energy_cost)
                 if a.role == "farmer":
-                    output = (4 + a.skill // 35) * t.fertility // 100
-                    t.food += max(0, output // 5 if t.drought else output)
+                    output = (r.economy.farm_base_yield + a.skill // r.economy.farm_skill_divisor) * t.fertility // 100
+                    t.food += max(0, output // r.climate.drought_yield_divisor if t.drought else output)
                 elif a.role == "merchant" and not t.threat:
                     # Outside trade creates limited documented income.
-                    t.treasury += min(3, max(0, 1_000_000-t.treasury))
+                    t.treasury += min(r.economy.merchant_income, max(0, 1_000_000-t.treasury))
                 elif a.role == "guard" and t.threat:
                     t.threat = max(1, t.threat - 1)
         # Spoilage and warehouse ceiling avoid unbounded stockpiles.
-        t.food = min(t.food, max(10, len(people)*20))
+        t.food = min(t.food, max(10, len(people)*r.economy.warehouse_days))
         for a in people:
             if t.food:
                 t.food -= 1
-                a.health = min(100, a.health + 2)
+                a.health = min(100, a.health + r.economy.fed_health_gain)
             else:
-                a.health = max(1, a.health - 5)  # acute scarcity hurts, but not permanent extinction
+                a.health = max(1, a.health - r.economy.hunger_damage)  # acute scarcity hurts, but not permanent extinction
             if a.id in busy:
                 a.action = "quest"
-                a.energy = max(0, a.energy - 5)
+                a.energy = max(0, a.energy - r.agents.quest_energy_cost)
             elif a.age < 16:
                 a.action = "grow"
         # Bounded reciprocal social links, independent of story scripting.
-        if self.day % 7 == 0 and len(people) > 1:
+        if self.day % r.agents.social_interval == 0 and len(people) > 1:
             a, b = self._rng.sample(people, 2)
             if len(a.relations) < 12 and len(b.relations) < 12 or b.id in a.relations:
-                value = min(100, a.relations.get(b.id, 0) + 5)
+                value = min(100, a.relations.get(b.id, 0) + r.agents.affinity_gain)
                 a.relations[b.id] = b.relations[a.id] = value
 
     def _issue(self, kind, t, cause):
-        key = (t.id, kind)
-        if key in self._active or t.treasury < 8:
+        r = self.scenario.rules.quests
+        if kind not in KINDS:
+            raise ValueError("unsupported quest kind")
+        if (kind=="relief" and not r.relief_enabled) or (kind=="patrol" and not r.patrol_enabled):
             return
-        reward = min(t.treasury, 30 if kind == "relief" else 20)
+        key = (t.id, kind)
+        if key in self._active or t.treasury < r.minimum_treasury:
+            return
+        reward = min(t.treasury, r.relief_reward if kind == "relief" else r.patrol_reward)
         qid = self._next_quest
         self._next_quest += 1
         t.treasury -= reward  # escrow, never create quest rewards from nothing
         e = self._emit("quest_opened", t.id, causes=(cause,), quest=qid,
             summary=f"{t.name} offers {reward} gold for {'food relief' if kind == 'relief' else 'a road patrol'}.")
-        self.quests[qid] = Quest(qid, kind, t.id, cause, reward, self.day, self.day+10, e)
+        self.quests[qid] = Quest(qid, kind, t.id, cause, reward, self.day, self.day+r.deadline_days, e)
         self._active[key] = qid
 
     def _detect_needs(self, t, people):
-        low = t.food < max(1, len(people)) * 2
+        r = self.scenario.rules.quests
+        low = t.food < max(1, len(people)) * r.shortage_days
         if people and low:
             if not t.shortage_event:
                 causes = (t.weather_event if t.drought else 0, t.threat_event if t.threat else 0)
                 t.shortage_event = self._emit("food_shortage", t.id, causes=causes,
-                    summary=f"{t.name} has less than two days of food.")
+                    summary=f"{t.name} has less than {'two' if r.shortage_days==2 else r.shortage_days} days of food.")
             # Quest retry cooldown via staggered day, even after failure.
-            if self.events[t.shortage_event-1].day == self.day or self.day % 7 == t.id % 7:
+            if self.events[t.shortage_event-1].day == self.day or self.day % r.retry_interval == t.id % r.retry_interval:
                 self._issue("relief", t, t.shortage_event)
-        elif t.shortage_event and t.food >= len(people)*3:
+        elif t.shortage_event and t.food >= len(people)*r.recovery_days:
             self._emit("shortage_ended", t.id, causes=(t.shortage_event,),
                 summary=f"Food reserves in {t.name} recovered.")
             t.shortage_event = 0
-        if t.threat and (self.events[t.threat_event-1].day == self.day or self.day % 7 == t.id % 7):
+        if t.threat and (self.events[t.threat_event-1].day == self.day or self.day % r.retry_interval == t.id % r.retry_interval):
             self._issue("patrol", t, t.threat_event)
 
     def _close(self, q, status, detail, extra=()):
@@ -159,7 +168,7 @@ class World:
         a = self.agents.get(q.agent)
         if status == "completed" and a and a.alive:
             a.gold += q.reward
-            a.reputation = min(100, a.reputation + 3)
+            a.reputation = min(100, a.reputation + self.scenario.rules.quests.reputation_gain)
         else:
             t.treasury += q.reward
         q.status = status
@@ -168,6 +177,7 @@ class World:
         del self._active[(q.town, q.kind)]
 
     def _quest_tick(self, pop):
+        r = self.scenario.rules.quests
         busy = {self.quests[qid].agent for qid in self._active.values() if self.quests[qid].status == "accepted"}
         for qid in sorted(tuple(self._active.values())):
             q = self.quests[qid]
@@ -183,18 +193,18 @@ class World:
                 # Any capable local or visiting adventurer can act without a player.
                 eligible = [a for people in pop.values() for a in people if a.age >= 16
                     and a.role in ("adventurer", "merchant", "guard") and a.id not in busy
-                    and a.health >= 40 and a.energy >= 35]
+                    and a.health >= r.assignment_health and a.energy >= r.assignment_energy]
                 if not eligible:
                     continue
                 if q.kind == "relief":
-                    donors = [d for d in self.towns.values() if d.id != t.id and d.food > 4*len(pop[d.id])]
+                    donors = [d for d in self.towns.values() if d.id != t.id and d.food > r.donor_offer_days*len(pop[d.id])]
                     if not donors:
                         continue
-                    donor = max(donors, key=lambda d: (d.food-4*len(pop[d.id]), -d.id))
+                    donor = max(donors, key=lambda d: (d.food-r.donor_offer_days*len(pop[d.id]), -d.id))
                     q.donor = donor.id
                 a = max(eligible, key=lambda a: (a.courage + a.skill + a.reputation + a.energy//2
-                    - (0 if a.town == t.id else 25), -a.id))
-                q.agent, q.status, q.due = a.id, "accepted", self.day+2
+                    - (0 if a.town == t.id else r.distance_penalty), -a.id))
+                q.agent, q.status, q.due = a.id, "accepted", self.day+r.duration_days
                 busy.add(a.id)
                 q.accepted = self._emit("quest_accepted", t.id, (a.id,), (q.opening,),
                     f"{a.name} accepted the {q.kind} request from {t.name}.", q.id)
@@ -202,11 +212,11 @@ class World:
             if self.day < q.due:
                 continue
             a = self.agents[q.agent]
-            if not a.alive or a.health < 25:
+            if not a.alive or a.health < r.completion_health:
                 self._close(q, "failed", f"{a.name} could not finish the request.")
             elif q.kind == "relief":
                 donor = self.towns[q.donor]
-                cargo = min(max(0, donor.food-2*len(pop[donor.id])), max(1, len(pop[t.id]))*4)
+                cargo = min(max(0, donor.food-r.donor_keep_days*len(pop[donor.id])), max(1, len(pop[t.id]))*r.convoy_days, MAX_FOOD-t.food)
                 if cargo < max(1, len(pop[t.id])):
                     self._close(q, "failed", f"{a.name} found too little surplus food in {donor.name}.")
                 else:
@@ -215,24 +225,25 @@ class World:
                     transfer = self._emit("food_delivered", t.id, (a.id,), (q.accepted,),
                         f"{a.name} delivered {cargo} food from {donor.name} to {t.name}.", q.id)
                     self._close(q, "completed", f"{a.name} earned {q.reward} gold for the relief convoy.", (transfer,))
-                    if t.shortage_event and t.food >= len(pop[t.id])*3:
+                    if t.shortage_event and t.food >= len(pop[t.id])*r.recovery_days:
                         self._emit("shortage_ended", t.id, causes=(t.shortage_event, transfer),
                             summary=f"The relief convoy restored food reserves in {t.name}.")
                         t.shortage_event = 0
             else:
-                if a.courage + a.skill + self._rng.randrange(60) >= t.threat + 55:
+                if a.courage + a.skill + self._rng.randrange(60) >= t.threat + r.patrol_difficulty:
                     t.threat = 0
                     cleared = self._emit("road_secured", t.id, (a.id,), (q.accepted, t.threat_event),
                         f"{a.name} reopened the roads around {t.name}.", q.id)
                     self._close(q, "completed", f"{a.name} earned {q.reward} gold for securing the roads.", (cleared,))
                 else:
-                    a.health = max(1, a.health-15)
+                    a.health = max(1, a.health-r.patrol_failure_damage)
                     self._close(q, "failed", f"{a.name} retreated from the dangerous road.")
         return busy
 
     def _generations(self, pop):
         if self.day % self.scenario.days_per_year:
             return
+        r = self.scenario.rules.demography
         living = sum(map(len, pop.values()))
         for tid, people in pop.items():
             t = self.towns[tid]
@@ -251,7 +262,7 @@ class World:
             # Workers adapt their professions when their community is in need.
             workers = [a for a in people if a.alive and a.age >= 16]
             farmers = sum(a.role == "farmer" for a in workers)
-            if t.shortage_event and farmers*2 < len(workers):
+            if r.adapt_professions and t.shortage_event and farmers*2 < len(workers):
                 candidates = [a for a in workers if a.role in ("artisan","merchant")]
                 if candidates:
                     a = max(candidates, key=lambda a: (a.skill, -a.id))
@@ -261,7 +272,7 @@ class World:
                         f"{a.name} left {old} work to grow food during the shortage.")
             adults = [a for a in people if a.alive and 20 <= a.age <= 42]
             # Population recovery with bounded growth; parentage is a simulated family record.
-            count = min(max(1, len(people)//7), self.scenario.max_population-living)
+            count = min(max(1, len(people)//r.birth_divisor), self.scenario.max_population-living)
             for _ in range(max(0, count)):
                 if len(adults) < 2 or t.food < len(people) or len(self.agents) >= MAX_RECORDS:
                     break
@@ -271,7 +282,7 @@ class World:
                 self._emit("birth", tid, (*parents, child.id), summary=f"{child.name} was born in {t.name}.")
             # Small migration influx prevents a once-extinct settlement staying empty forever.
             survivors = sum(a.alive for a in people)
-            if survivors < 5 and living < self.scenario.max_population and len(self.agents) < MAX_RECORDS:
+            if survivors < r.migration_floor and living < self.scenario.max_population and len(self.agents) < MAX_RECORDS:
                 a = self._new_agent(tid, "farmer", 20)
                 living += 1
                 self._emit("migration", tid, (a.id,), summary=f"{a.name} settled in {t.name}.")
@@ -301,7 +312,7 @@ class World:
         if source == target:
             raise ValueError("source and target must differ")
         a, b = self.towns[source], self.towns[target]
-        if a.food < amount or b.food+amount > 240_000 or len(self.events) >= MAX_EVENTS:
+        if a.food < amount or b.food+amount > MAX_FOOD or len(self.events) >= MAX_EVENTS:
             raise ValueError("transfer unavailable")
         a.food -= amount
         b.food += amount
@@ -310,7 +321,7 @@ class World:
 
     def summary(self):
         pop = self._residents()
-        return {"schema": SCHEMA, "world": self.scenario.name, "seed": self.seed, "day": self.day,
+        return {"schema": SCHEMA, "rules": self.scenario.rules.name, "world": self.scenario.name, "seed": self.seed, "day": self.day,
             "population": sum(map(len, pop.values())), "historical_agents": len(self.agents),
             "events": len(self.events), "quests": dict(Counter(q.status for q in self.quests.values())),
             "towns": [{**asdict(t), "population": len(pop[t.id])} for t in self.towns.values()]}
@@ -332,6 +343,26 @@ class World:
         recent = [q for q in reversed(self.quests.values()) if q.outcome][:limit]
         return [{"title": f"{self.towns[q.town].name}: {q.kind} — {q.status}",
                  "quest": q.id, **self.explain(q.outcome)} for q in recent]
+
+    def query_agents(self, **filters):
+        from .observations import agents
+        return agents(self, **filters)
+
+    def query_quests(self, **filters):
+        from .observations import quests
+        return quests(self, **filters)
+
+    def query_events(self, **filters):
+        from .observations import events
+        return events(self, **filters)
+
+    def get_agent(self, id):
+        from .observations import agent
+        return agent(self,id)
+
+    def get_quest(self, id):
+        from .observations import quest
+        return quest(self,id)
 
     def snapshot(self):
         return {"schema": SCHEMA, "scenario": self.scenario.to_dict(), "seed": self.seed, "day": self.day,

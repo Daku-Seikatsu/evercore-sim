@@ -4,6 +4,14 @@
 
 Author scenarios by copying `examples/copper-vale.json`. 2–32 unique town names, 5+ NPCs each, max population at most 10,000, fertility 45–200, food reserve days 1–90, drought/raid rates 0–100 per thousand per day. Input files must be JSON under 128 KB. No scripts or evaluated expressions. Default calendar is 365 days per year; scenario supports 30–365.
 
+## Read-only observations
+
+Use `World.query_agents(after=0,limit=50,town=None,role=None,alive=None)`, `query_quests(after=0,limit=50,town=None,status=None,kind=None)`, `query_events(after=0,limit=50,town=None,kind=None,quest=None)`. Each returns detached `items`, exclusive `next` cursor, and `exhausted`. Limit 1–100, scan at most 5,000 records per page; filtered pages may be empty while more data remains. Continue with the returned cursor, not with the number of items. `get_agent(id)` and `get_quest(id)` return a detached record. Read operations do not advance time or mutate state.
+
+## Rule packs and saving
+
+Use `RulePack.load(path)` and `dataclasses.replace(scenario,rules=pack)` before creating a world. See [RULE_PACKS.md](RULE_PACKS.md). A schema-1 snapshot loads in memory using Balanced defaults; the first ordinary save upgrades the persisted snapshot. For a safe separate copy use `WorldStore(source).migrate(destination)`. `backup(destination)` creates a consistent SQLite copy retaining the original revision and clock anchor. Neither operation overwrites a destination.
+
 ## JSON Lines protocol (local only)
 
 Launch `python -m evercore ipc copper.db` as a child process from a trusted game host. Send one UTF-8 JSON object per line (max 8192 bytes). Read one response line. Session changes are ephemeral; the database is not auto-saved. Use the Python API for persistent interventions.
@@ -15,8 +23,14 @@ Launch `python -m evercore ipc copper.db` as a child process from a trusted game
 {"op":"explain","event":7}
 {"op":"chronicle","limit":3}
 {"op":"transfer_food","source":1,"target":2,"amount":10}
+{"op":"agents","town":1,"role":"farmer","alive":true,"after":0,"limit":20}
+{"op":"quests","status":"completed","after":0,"limit":20}
+{"op":"agent","id":1}
+{"op":"quest","id":1}
+{"op":"events","kind":"quest_completed","after":0,"limit":20}
+{"op":"rules"}
 ```
 
-Responses contain `ok`, protocol `version` (1) and a `result` or error. `events` accepts an exclusive event ID cursor and limit 1–100. No arbitrary code or file paths in messages. `advance` limited to 365 days per command. Do not expose this adapter to public networks; authentication, per-world authorization, idempotency, quotas, encryption and authoritative gameplay validation are prerequisites for a service.
+Responses contain `ok`, protocol `version` (1) and a `result` or error. `events` accepts an exclusive event ID cursor and limit 1–100. For compatibility the events operation uses `events` rather than `items`. All observation pages include `next` and `exhausted`. No arbitrary code or file paths in messages. `advance` limited to 365 days per command. Do not expose this adapter to public networks; authentication, per-world authorization, idempotency, quotas, encryption and authoritative gameplay validation are prerequisites for a service.
 
 A future Godot/.NET/Unity integration can launch or connect to a trusted host process, read summaries and events, and map town IDs to scene entities. Roblox requires a separately authenticated network host or a Luau port, not this local IPC. No SDK has been shipped yet.

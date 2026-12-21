@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.0 — rule packs, host observations and recovery
+
+- Immutable data-only rule packs for climate, food economy, energy/social behavior, quest scheduling and demographics.
+- Validated custom settings, Balanced defaults, Harsh Frontier and Peaceful Homestead examples.
+- Save schema 2 supports schema-1 migration; genuine v0.1 fixture replayed to the same canonical state.
+- Detached/paginated agent, quest and event observations and local JSONL client sample.
+- Validated SQLite backups and non-destructive migrations, CLI inspection and scenario validation.
+- Closed SQLite test connections explicitly to address first GitHub Windows CI failures.
+- Tightened snapshot quest causality, assignment and outcome consistency checks.
+
 ## 0.1.0 — experimental preview
 
 - Deterministic daily simulation, two causal quest lifecycles, economy, bounded memories and relationships, annual demography.

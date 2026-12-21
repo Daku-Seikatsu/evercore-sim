@@ -1,9 +1,11 @@
 # EVERCORE
+
+[![Tests](https://github.com/Daku-Seikatsu/evercore-sim/actions/workflows/test.yml/badge.svg)](https://github.com/Daku-Seikatsu/evercore-sim/actions/workflows/test.yml) · **v0.2.0 preview** · Apache-2.0
 **Build worlds that live without players.**
 
 Evercore is an early, open-source, headless simulation toolkit for games and interactive fiction. Its residents pursue needs, settlements experience shortages and raids, agents take on quests, and the resulting history is recorded as a causal graph. Everything runs locally without a language model, API key, or runtime dependency beyond Python.
 
-> **v0.1.0 — experimental preview.** This is not a finished RPG, a rendering engine, or a production multiplayer server. API and save schema may change before v1.
+> **v0.2.0 — experimental preview.** This is not a finished RPG, a rendering engine, or a production multiplayer server. API and save schema may change before v1.
 
 ## See a world evolve in under a minute
 
@@ -40,6 +42,20 @@ store.create(world)  # new path only
 
 Or install locally with `python -m pip install .` (build dependencies may require installation), then use the `evercore` command.
 
+### Customize the simulation without changing code
+
+```sh
+python -m evercore validate-scenario examples/copper-vale.json --rules examples/rules/harsh-frontier.json
+python -m evercore init frontier.db --scenario examples/copper-vale.json --rules examples/rules/harsh-frontier.json
+python -m evercore run frontier.db --days 365
+python -m evercore agents frontier.db --town 1 --role farmer --limit 5
+python -m evercore quests frontier.db --status completed --limit 5
+```
+
+The default **Balanced** rules reproduce v0.1 behavior. **Harsh Frontier** and **Peaceful Homestead** are original, declarative examples with different weather, economy, NPC and quest behavior. Every rule pack is validated at creation and retained in the save. See [rule pack authoring](docs/RULE_PACKS.md).
+
+Use `python -m evercore backup frontier.db frontier.backup.db` to create a validated, consistent SQLite backup. To upgrade a v0.1 world without touching the original: `python -m evercore migrate old.db upgraded.db`.
+
 ### Keep it alive when no one plays
 
 - `python -m evercore watch copper.db --interval 60`: one simulated day every 60 seconds; commits each day while the process is running. Ctrl+C stops it.
@@ -60,6 +76,8 @@ Nothing runs while the host is switched off; catch-up computes elapsed events wh
 | Atomic SQLite snapshots, stale-write detection, offline catch-up | Implemented |
 | Python API, versioned local JSONL IPC, food-transfer intervention | Implemented |
 | Offline searchable world inspector | Implemented |
+| Validated declarative rule packs and host observation API | Implemented (preview) |
+| SQLite backup and schema-1 migration | Implemented |
 | Godot/Unity/Roblox SDK, multiplayer, political factions and wars, full GOAP, 3D world, LLM prose | Roadmap — not implemented |
 
 ## Architecture
@@ -80,6 +98,8 @@ flowchart LR
 The simulation owns authoritative facts; a future game host can render them. No prompts or language-model hallucinations enter the canonical state.
 
 - [Scenario authoring](docs/API.md)
+- [Rule pack authoring](docs/RULE_PACKS.md)
+- [Host integration sample](examples/ipc_client.py)
 - [Architecture and semantics](docs/ARCHITECTURE.md)
 - [Research and upstream acknowledgements](docs/RESEARCH.md)
 - [Roadmap and sponsorship plan](ROADMAP.md)

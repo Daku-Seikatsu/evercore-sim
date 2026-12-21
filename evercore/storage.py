@@ -65,6 +65,39 @@ class WorldStore:
             if result.rowcount != 1:
                 raise ConflictError("stale revision; reload before saving")
         return revision+1
+    def backup(self, destination):
+        """Consistent SQLite backup; never overwrite and retain original schema/revision."""
+        target=WorldStore(destination)
+        if not self.path.is_file():
+            raise FileNotFoundError(self.path)
+        # Reject invalid source before copying; validate again after the snapshot.
+        self.load()
+        with target.path.open("xb"):
+            pass
+        try:
+            with closing(self._connect()) as source, closing(target._connect()) as output:
+                source.backup(output)
+            world,revision,anchor=target.load()
+            return {"revision":revision,"saved_at":anchor,"day":world.day,"digest":world.digest()}
+        except Exception:
+            target.path.unlink(missing_ok=True)
+            raise
+
+    def migrate(self, destination):
+        """Copy a legacy/current checkpoint to the current schema, preserving elapsed anchor."""
+        world,_,anchor=self.load()
+        target=WorldStore(destination)
+        target.create(world,now=anchor)
+        try:
+            restored,revision,saved_at=target.load()
+            if restored.digest()!=world.digest() or anchor!=saved_at:
+                raise ValueError("migration verification failed")
+        except Exception:
+            target.path.unlink(missing_ok=True)
+            raise
+        return {"revision":revision,"saved_at":saved_at,"day":restored.day,
+                "schema":restored.snapshot()["schema"],"digest":restored.digest()}
+
     def catch_up(self, seconds_per_day=60, max_days=365, now=None):
         integer(seconds_per_day,1,86400,"seconds_per_day")
         integer(max_days,1,MAX_ADVANCE,"max_days")

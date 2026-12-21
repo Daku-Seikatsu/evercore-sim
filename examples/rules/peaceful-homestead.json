@@ -1,0 +1,8 @@
+{
+  "name": "Peaceful Homestead",
+  "climate": {"drought_min_days": 2, "drought_max_days": 5, "drought_yield_divisor": 2},
+  "economy": {"warehouse_days": 30, "farm_base_yield": 6, "fed_health_gain": 4},
+  "agents": {"social_interval": 3, "affinity_gain": 8},
+  "quests": {"patrol_enabled": false, "relief_reward": 18, "duration_days": 1},
+  "demography": {"birth_divisor": 5, "migration_floor": 6}
+}
