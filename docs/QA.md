@@ -103,3 +103,10 @@ Browser visual acceptance remains blocked by missing real Chromium executable; a
 - Native Godot 4.8 live headless smoke passed authenticated query and revision-checked advance. Python package built; JS syntax passed. Unity and Unreal runtimes unavailable; reference source not compiled or accepted. Actual Ollama model and graphical browser still unverified.
 - Reproducible benchmark `python -m tools.journal_benchmark --days 60 --agents 1000`: 1,000 initial agents, 60 daily commits, exact same final digest. Snapshot 0.6987 s, final file 458,752 bytes, load 0.0132 s; journal 1.0905 s, final file 450,560 bytes, load/replay 0.5729 s. One local run; not a write-amplification measurement or scalability proof. Journal trades fewer full snapshot writes for replay and digest CPU, not current speedup.
 - v0.8.1 GitHub CI completed 9/9. v0.9 CI independently tracked. No production multiplayer approval.
+
+## v1.0.0rc1 release hardening follow-up
+
+- 133/133 local Python tests passed, including a new real hard-link database alias rejection regression. Verified HTTPS certificate and authority acceptance, exact actual v0.9 journal/future replay, and native Godot 4.8 host acceptance passed. JavaScript syntax check passed.
+- Browser focus retention, skip navigation, inspector pressed state and dashboard overflow checks added. The local Playwright run is blocked before browser startup by a missing executable; updated browser CI must pass before claiming browser acceptance for these changes.
+- Actual-Ollama smoke requires an installed executable and local model daemon; it reported BLOCKED in this workspace. Unity reference null input guard is not compiled or accepted here.
+- Separate independent security/operations review, full final matrix, broader visual/accessibility review, and native Unity/Unreal testing remain mandatory gates. Final stable release not approved.

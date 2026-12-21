@@ -33,6 +33,7 @@ public sealed class EvercoreHostClient : MonoBehaviour
         if (Port < 1 || Port > 65535 || string.IsNullOrEmpty(token)) {
             error?.Invoke("Invalid host configuration"); yield break;
         }
+        if (string.IsNullOrEmpty(json)) { error?.Invoke("Empty request"); yield break; }
         byte[] bytes = Encoding.UTF8.GetBytes(json);
         if (bytes.Length == 0 || bytes.Length > 8192) { error?.Invoke("Request too large"); yield break; }
         using (var req = new UnityWebRequest("http://127.0.0.1:" + Port + path, "POST")) {

@@ -91,3 +91,5 @@
 - Opt-in dynamic faction affiliation and trusted treaty actions, stable custom recipe specialties, causal treaty assistance, and terminal stop policy.
 - Dedicated-world gateway authorization with observer/player isolation and request budgets; optional loopback HTTPS reference with verified-certificate smoke.
 - Expanded regression, Godot host, browser and actual legacy journal acceptance; candidate package/version and documented supported local API boundary. Final production readiness remains gated.
+- Follow-up release hardening: reject hard-linked database aliases in scoped gateway configuration; preserve Studio keyboard focus and resident/travel selection across live refresh; accessible navigation, state and mobile controls; reject null/empty Unity reference requests.
+- Extended browser acceptance checks and optional actual-Ollama smoke; engine runtime and independent deployment acceptance remain required.

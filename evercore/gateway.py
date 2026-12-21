@@ -46,7 +46,16 @@ class Gateway:
     def __init__(self,worlds,bindings,requests_per_minute=120):
         if not isinstance(worlds,dict) or not 1<=len(worlds)<=128 or any(not isinstance(k,str) or not k or len(k)>64 or not isinstance(v,Host) for k,v in worlds.items()):
             raise ValueError("Invalid gateway worlds")
-        if len({v.store.path.resolve() for v in worlds.values()})!=len(worlds):
+        paths=[v.store.path.resolve() for v in worlds.values()]
+        # Distinct filenames alone do not isolate hard-linked database files.
+        identities=set()
+        for path in paths:
+            stat=path.stat()
+            if stat.st_ino:
+                identity=(stat.st_dev,stat.st_ino)
+                if identity in identities:raise ValueError("Gateway worlds must use distinct storage")
+                identities.add(identity)
+        if len(set(paths))!=len(worlds):
             raise ValueError("Gateway worlds must use distinct storage")
         if not isinstance(bindings,(tuple,list)) or not 1<=len(bindings)<=1024:
             raise ValueError("Invalid gateway bindings")

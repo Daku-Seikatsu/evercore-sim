@@ -1,5 +1,6 @@
 from dataclasses import replace
 from pathlib import Path
+import os
 import tempfile
 import unittest
 
@@ -83,6 +84,21 @@ class ReleaseCandidateTests(unittest.TestCase):
             accepted=gateway.request(player,"b",{"op":"adventure_action","command":{"action":"join","actor":1}},revision=1)
             self.assertEqual(accepted["revision"],2)
             self.assertEqual(hosts["a"].revision,1)
+
+    def test_gateway_rejects_hardlinked_storage(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)
+            primary=JournalStore(path/"primary.db")
+            primary.create(World(Scenario.demo()))
+            original=Host(primary)
+            try:
+                os.link(primary.path,path/"alias.db")
+            except OSError as exc:
+                self.skipTest(f"Hard links unavailable: {exc}")
+            alias=Host(JournalStore(path/"alias.db"))
+            bindings=[Binding(hash_token("a"*32),"a"),Binding(hash_token("b"*32),"b")]
+            with self.assertRaisesRegex(ValueError,"distinct storage"):
+                Gateway({"a":original,"b":alias},bindings)
 
     def test_politics_journal_roundtrip(self):
         with tempfile.TemporaryDirectory() as path:

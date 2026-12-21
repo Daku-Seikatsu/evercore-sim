@@ -18,3 +18,26 @@ Do not expose the built-in localhost server externally. A production deployment 
 ## Browser acceptance
 
 Run `python -m tools.studio_browser_smoke` in a test environment with Playwright and Chromium installed. Test-only dependencies are not included in the engine runtime. Confirm the visual editor at mobile and desktop sizes, keyboard navigation, validation error handling and no script execution from user-authored text. Run actual Ollama model acceptance separately on a local daemon.
+
+### Actual Ollama acceptance command
+
+With a local daemon running and a downloaded structured-output-capable model
+(cloud features disabled), run from the repository root:
+
+    python -m tools.ollama_acceptance --model qwen3:4b --timeout 120
+
+The command requires two actual model plans with exact settlement/population
+counts, deterministic continued replay, and real model-selected grounded dialogue
+that does not mutate the world. It does not accept the automatic offline
+fallback. Retain the JSON output and record the host OS and local daemon/model
+version; a missing executable or failed request is not a pass. This is a
+functional smoke, not an independent model quality or privacy audit.
+
+### Release evidence
+
+Use the exact candidate commit for every external acceptance check. Record
+engine version and OS, concrete commands, results and failures in the issue or
+PR; do not submit tokens or private worlds. The release gate remains blocked
+until the actual Unity/Unreal runtime checks, Ollama smoke, complete final CI,
+independent public-deployment review and broader visual/accessibility review are
+complete. A local reference gateway is not approved for production hosting.

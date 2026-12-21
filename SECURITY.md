@@ -40,3 +40,8 @@ Optional read-only credential, per-role bounded authenticated request budget, du
 Transport-independent gateway authorization binds a hashed high-entropy token to exactly one configured world; separate storage paths are enforced, observers cannot mutate, and dedicated players can only issue avatar actions. Rate budgets are bounded per principal. This is application logic for an independently trusted server, not a public service or a general authentication provider. No TLS termination, account lifecycle, external deployment, or shared-player authorization is certified. Terminal stop and political commands are validated and journaled; opt-in political events are replay-checked.
 
 The optional HTTPS gateway reference accepts operator-provided certificate/key, binds only 127.0.0.1, requires TLS 1.2 or higher, rejects unexpected Host or Origin and duplicate/security-sensitive headers, has bounded JSON bodies/responses and per-principal limits. The ephemeral-certificate acceptance script verifies these paths locally. It is not internet hardened (connection-level denial of service, account lifecycle, deployment isolation and operational review remain outstanding).
+
+Gateway configuration rejects storage aliases, including hard links when the
+filesystem supplies stable file identifiers. Operators must also prohibit
+post-configuration database replacement, use isolated directories and processes,
+and protect backup files; startup alias validation is not OS-level isolation.
