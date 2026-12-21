@@ -1,36 +1,57 @@
 # EVERCORE
 
-[![Tests](https://github.com/Daku-Seikatsu/evercore-sim/actions/workflows/test.yml/badge.svg)](https://github.com/Daku-Seikatsu/evercore-sim/actions/workflows/test.yml) · **v0.2.0 preview** · Apache-2.0
-**Build worlds that live without players.**
+[![Tests](https://github.com/Daku-Seikatsu/evercore-sim/actions/workflows/test.yml/badge.svg)](https://github.com/Daku-Seikatsu/evercore-sim/actions/workflows/test.yml) · **v0.3.0 preview** · Apache-2.0
+**Describe a world. Let it live.**
 
-Evercore is an early, open-source, headless simulation toolkit for games and interactive fiction. Its residents pursue needs, settlements experience shortages and raids, agents take on quests, and the resulting history is recorded as a causal graph. Everything runs locally without a language model, API key, or runtime dependency beyond Python.
+Evercore is an early, open-source, headless simulation toolkit for games and interactive fiction. Its residents pursue needs, settlements experience shortages and raids, agents take on quests, and the resulting history is recorded as a causal graph. Prompt-to-World uses a local language model to turn your description into a validated scenario. The simulation then runs independently, without any AI calls, API key, or runtime dependency beyond Python.
 
-> **v0.2.0 — experimental preview.** This is not a finished RPG, a rendering engine, or a production multiplayer server. API and save schema may change before v1.
+> **v0.3.0 — experimental preview.** This is not a finished RPG, a rendering engine, or a production multiplayer server. API and save schema may change before v1.
 
-## See a world evolve in under a minute
+## Prompt-to-World — start here
 
-Requires Python 3.11+ (tested locally on 3.12). From this repository:
+Describe a fictional world in ordinary language. Evercore translates the description into validated settlements, NPC populations, weather and economic rules, then simulates their lives and causal quests.
+
+**Use a local AI model** (Python 3.11+ and [Ollama](https://ollama.com/)). With Ollama running and a downloaded model:
 
 ```sh
-python -m evercore init copper.db --seed 42
-python -m evercore run copper.db --days 365
-python -m evercore chronicle copper.db --limit 3
-python -m evercore report copper.db copper.html
+ollama pull qwen3:4b
+python -m evercore generate myworld.db --model qwen3:4b --prompt "Create five kingdoms with 2,000 inhabitants, food shortages, scarce magic and ancient ruins" --days 365
+python -m evercore report myworld.db myworld.html
 ```
 
-Open `copper.html` in a browser to explore settlements, quests, and the exact event ancestry. No web server required. Use a new database/report filename when repeating these commands; creation never overwrites files.
+**Or try immediately without Ollama or internet:**
 
-[Pre-generated 100-year inspector](examples/world-inspector.html) — download/open the file locally.
+```sh
+python -m evercore generate frontier.db --backend offline --prompt-file examples/prompts/five-kingdoms.txt --days 365
+python -m evercore report frontier.db frontier.html
+```
+
+Open the HTML report locally. These commands create new files only; use fresh names when repeating them. The offline backend is a *limited keyword planner*, not a language model. The default backend is Ollama; only `--backend auto` explicitly allows a fallback. Use a downloaded local model and configure Ollama to disable cloud features if you require fully offline operation.
+
+Preview without simulating anything, and optionally export reusable scenario JSON:
+
+```sh
+python -m evercore plan --backend offline --prompt "A peaceful region with 4 villages and 300 people" --scenario-out peaceful.json
+python -m evercore init peaceful.db --scenario peaceful.json --seed 42
+```
+
+**Honest scope:** kingdoms are represented by settlements; magic, ruins, factions, wars, terrain, and arbitrary game mechanics are currently lore or roadmap, not functional systems. The planner lists known unsupported concepts in `not_simulated`. Simulated quests still arise from actual events, not language-model fabrication. The generated plan is editable JSON; simulation is reproducible from the same validated scenario and seed, not necessarily from the same LLM prompt.
+
+- [Prompt-to-World guide](docs/PROMPT_TO_WORLD.md)
+- [Example prompts](examples/prompts/)
+- [Generated example plan (offline)](examples/prompt-world-plan.json)
+- [Pre-generated one-year Prompt-to-World inspector](examples/prompt-world-inspector.html) — download and open locally.
+- [Pre-generated 100-year inspector](examples/world-inspector.html) — download and open locally.
 
 **Why this matters:** the engine does not invent a quest title and then pretend it happened. A drought reduces food output; a shortage causes a funded relief request; an eligible NPC accepts; available supplies determine the outcome. Each event points to earlier facts.
 
 ## Use it as a library
 
 ```python
-from evercore import World, WorldStore
+from evercore import plan_world, WorldStore
 
-world = World(seed=42)
-world.advance(365)
+plan = plan_world("A peaceful valley, four villages and 300 people", backend="offline")
+world = plan.create_world(365)
 for arc in world.chronicle(3):
     print(arc["title"])
     for event in arc["events"]:
@@ -68,6 +89,7 @@ Nothing runs while the host is switched off; catch-up computes elapsed events wh
 
 | Capability | Status |
 |---|---|
+| Prompt-to-World with optional local Ollama and offline fallback | Implemented (preview; live model inference not yet independently tested) |
 | Seeded NPCs, jobs, health, energy, courage, skills | Implemented |
 | Settlement production, consumption, spoilage, drought and road danger | Implemented |
 | Funded relief and patrol quests; claim, complete, fail, expire, cancel | Implemented |
@@ -84,6 +106,9 @@ Nothing runs while the host is switched off; catch-up computes elapsed events wh
 
 ```mermaid
 flowchart LR
+  Prompt[World description] --> Planner[Local Ollama or offline planner]
+  Planner --> Validation[Validated scenario]
+  Validation --> Core[Deterministic world]
   Host[Game host / CLI] --> API[Python API or local JSONL]
   API --> Core[Deterministic world]
   Core --> NPC[NPC choices]
@@ -95,7 +120,7 @@ flowchart LR
   Events --> Inspector[Offline world inspector]
 ```
 
-The simulation owns authoritative facts; a future game host can render them. No prompts or language-model hallucinations enter the canonical state.
+The simulation owns authoritative facts; a future game host can render them. The bounded planner is outside the core: only validated scenario data enters canonical state, never executable model output or raw lore.
 
 - [Scenario authoring](docs/API.md)
 - [Rule pack authoring](docs/RULE_PACKS.md)

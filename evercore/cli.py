@@ -10,11 +10,56 @@ from . import World, WorldStore, Scenario, RulePack, __version__
 from .storage import ConflictError
 from .protocol import serve
 from .report import write_report
+from .prompt_world import plan_world, read_prompt, DEFAULT_MODEL, DEFAULT_PORT, DEFAULT_TIMEOUT
+from .scenario import integer
+from .engine import MAX_ADVANCE
+
+def _prompt_options(parser):
+    source=parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--prompt",help="Describe the fictional world")
+    source.add_argument("--prompt-file",help="Read a UTF-8 world description")
+    parser.add_argument("--backend",choices=("ollama","offline","auto"),default="ollama",
+                        help="Local AI (default), deterministic keywords, or explicitly allow fallback")
+    parser.add_argument("--model",default=DEFAULT_MODEL,help="Locally installed Ollama model")
+    parser.add_argument("--ollama-port",type=int,default=DEFAULT_PORT,help="Loopback server port")
+    parser.add_argument("--timeout",type=int,default=DEFAULT_TIMEOUT,help="Local AI request timeout in seconds")
+    parser.add_argument("--seed",type=int,default=42)
+    parser.add_argument("--settlements",type=int,help="Override inferred settlement count")
+    parser.add_argument("--population",type=int,help="Override inferred initial NPC count")
+
+def _prompt_command(a):
+    if a.command=="generate":
+        destination=Path(a.db)
+        integer(a.days,0,MAX_ADVANCE,"days")
+    else:
+        destination=Path(a.scenario_out) if a.scenario_out else None
+    if destination is not None and (destination.exists() or destination.is_symlink()):
+        raise FileExistsError(f"destination already exists: {destination}")
+    prompt=read_prompt(a.prompt_file) if a.prompt_file else a.prompt
+    plan=plan_world(prompt,backend=a.backend,model=a.model,port=a.ollama_port,
+                    timeout=a.timeout,seed=a.seed,settlements=a.settlements,population=a.population)
+    result=plan.to_dict()
+    if a.command=="generate":
+        world=plan.create_world(a.days)
+        WorldStore(a.db).create(world)
+        result["world"]=world.summary()
+        result["database"]=a.db
+    elif destination is not None:
+        with destination.open("x",encoding="utf-8",newline="\n") as file:
+            json.dump(plan.scenario.to_dict(),file,indent=2,ensure_ascii=True)
+            file.write("\n")
+        result["scenario_file"]=str(destination)
+    return result
 
 def main(argv=None):
-    p=argparse.ArgumentParser(prog="evercore",description="Autonomous worlds. Traceable stories.")
+    p=argparse.ArgumentParser(prog="evercore",description="Describe a world. Let it live. Prompt-to-World with local AI.")
     p.add_argument("--version",action="version",version=__version__)
     sub=p.add_subparsers(dest="command",required=True)
+    plan=sub.add_parser("plan",help="Translate a description into a validated scenario without creating a world")
+    _prompt_options(plan); plan.add_argument("--scenario-out",help="Export scenario JSON to a new file")
+    generate=sub.add_parser("generate",help="Build and simulate a living world from a description")
+    generate.add_argument("db",help="New SQLite world path"); _prompt_options(generate)
+    generate.add_argument("--days",type=int,default=365,help="Initial simulated days (default 365)")
     init=sub.add_parser("init"); init.add_argument("db"); init.add_argument("--seed",type=int,default=42); init.add_argument("--scenario"); init.add_argument("--rules")
     watch=sub.add_parser("watch"); watch.add_argument("db"); watch.add_argument("--interval",type=int,default=60); watch.add_argument("--ticks",type=int,default=0)
     run=sub.add_parser("run"); run.add_argument("db"); run.add_argument("--days",type=int,default=30)
@@ -36,8 +81,12 @@ def main(argv=None):
             x.add_argument("--role"); x.add_argument("--alive",action="store_true",default=None)
         if name=="quests":
             x.add_argument("--status"); x.add_argument("--kind")
-    a=p.parse_args(argv); store=WorldStore(a.db)
+    a=p.parse_args(argv)
     try:
+        if a.command in ("plan","generate"):
+            print(json.dumps(_prompt_command(a),indent=2,ensure_ascii=True))
+            return 0
+        store=WorldStore(a.db)
         if a.command=="init":
             scenario=Scenario.load(a.scenario) if a.scenario else Scenario.demo()
             if a.rules: scenario=replace(scenario,rules=RulePack.load(a.rules))

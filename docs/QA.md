@@ -40,3 +40,11 @@ Local environment: Python 3.12.16, Linux x86_64. The v0.1 GitHub Actions run pas
 Raw output: [century](benchmarks/v0.2/century-seed42.json), [10k NPCs](benchmarks/v0.2/10000-agents-seed42.json), [custom rule packs](benchmarks/v0.2/rule-pack-batch.json).
 
 Release recommendation: **experimental developer preview**, not production or multiplayer. Existing scenario defaults preserve simulation outcomes; rule-pack format and APIs are not a stable v1 contract.
+
+## v0.3 — Prompt-to-World
+
+Local Python 3.12.16 on Linux, **60/60 tests passed** (46 existing plus 14 new). The new tests exercise a real loopback HTTP connection to a controlled Ollama-compatible fixture, JSON schema payload, exact counts, proportional allocation, validation retries, malformed/oversized replies, unsupported fields, redirect rejection, tool-call rejection, local connection failure, explicit fallback, model-name bounds, deterministic offline plans, budget limits, CLI creation/non-overwrite, JSON export and exact snapshot/replay. No real Ollama model inference was executed; the daemon and model weights are absent in this environment. Actual-model acceptance remains an independent manual step.
+
+The published offline example prompt generated five settlements and 2,000 initial residents, advanced 365 days to 2,034 residents, produced 553 events and 43 completed, 83 expired, 5 failed and 5 open quests. The example plan and inspector are generated from the same prompt and seed 42. Kingdom politics, magic and ruins are disclosed as unsupported. The example is not evidence of AI inference or fully balanced economies.
+
+The Balanced century regression preserves the prior 26,352 events and 3,147 completed quests with exact snapshot restoration. Existing core and save schema are unchanged. Browser visual testing remains unverified; local model behavior can vary. The GitHub Actions matrix is configured for Python 3.11–3.13 on Linux, macOS and Windows.

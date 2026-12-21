@@ -7,3 +7,5 @@
 - No third-party runtime packages. Build backend setuptools, Python runtime and GitHub Actions are external tools; check their licenses and version pins when distributing binary artifacts.
 - Project name is provisional. Repository availability is not a trademark search. Check naming, terms, and rights before taking sponsorships or selling integrations.
 - Keep maintainer-owned accounts, portable backups, documented contributors, and accurate attribution. Do not claim legal ownership or exclusivity based solely on this record.
+
+- v0.3: original data-only prompt compiler, offline keyword planner and direct local HTTP integration authored for Evercore; no third-party model weights or source code bundled. Ollama usage follows its public [structured output documentation](https://docs.ollama.com/capabilities/structured-outputs). The user selects and downloads an external model; verify its license and terms for the intended use. Sample prompts and generated offline names are original project examples.

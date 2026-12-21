@@ -19,3 +19,7 @@ IPC is local stdin/stdout with a versioned request protocol. It is explicitly tr
 ## Extension boundaries
 
 Use immutable, validated data-only rule packs, Python composition, tested core systems, and bounded JSONL observations. No executable mods or arbitrary dynamic plugin loading. The API is preview; stable extension contracts, event schema, migration, and SDKs are milestone work.
+
+## Prompt-to-World compiler (v0.3)
+
+Natural language → optional local Ollama structured draft or deterministic keyword draft → strict validation and constraint reconciliation → immutable Scenario → existing World. The planner is a separate module; it cannot call core interventions, execute model-supplied code or inject arbitrary event/quest history. Simulation and saves are unchanged; raw lore is separate plan metadata. Each draft is bounded and validated, and the user can export the scenario for exact replay. See [Prompt-to-World](PROMPT_TO_WORLD.md).

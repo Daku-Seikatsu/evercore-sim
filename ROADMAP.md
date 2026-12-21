@@ -5,11 +5,12 @@ Our goal is a useful, testable simulation toolkit, not an impressive list of uni
 | Milestone | Deliverable | Evidence needed |
 |---|---|---|
 | 0.1 preview — published | Deterministic worlds, two causal quest types, inspector | Seeded tests, century run, documentation |
-| 0.2 preview | Declarative rule packs, validated save migration, host observations, backup | 3 original settings (Balanced + 2 packs), fixture migration, benchmark runs; community contributions still needed |
-| 0.3 | Trade routes, factions, diplomacy, needs and richer relationships | Causal invariants, economy and demographic balance across 100 seeds |
-| 0.4 | Godot demo and typed SDK, integration sample | Install and playtest by independent developer |
-| 0.5 | Spatial actions, player intervention and quest acceptance | Validation, replay and integration tests |
-| 0.6 | Optional local LLM narration | Structured grounding, no canonical mutation, privacy/offline checks |
+| 0.2 preview — published | Declarative rule packs, validated save migration, host observations, backup | 3 original settings (Balanced + 2 packs), fixture migration, benchmark runs; community contributions still needed |
+| 0.3 preview | **Prompt-to-World flagship:** local AI planning, offline fallback, validated scenario export | Exact supported counts, local transport and replay tests; independent actual-model testing needed |
+| 0.4 | Trade routes, factions, diplomacy, needs and richer relationships; expose new mechanics to planner | Causal invariants, economy and demographic balance across 100 seeds |
+| 0.5 | Godot demo and typed SDK, integration sample | Install and playtest by independent developer |
+| 0.6 | Spatial actions, player intervention and quest acceptance | Validation, replay and integration tests |
+| 0.7 | Optional local LLM narration | Structured grounding, no canonical mutation, privacy/offline checks |
 | 0.9 | Scale, durable event journal, migrations, dedicated host hardening | Measured workloads, recovery drills, threat model |
 | 1.0 | Stable API + maintained docs and tutorials | Independent integrations, documented support policy |
 

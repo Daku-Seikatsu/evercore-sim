@@ -1,0 +1,123 @@
+{
+  "planner_version": 1,
+  "backend": "offline",
+  "model": null,
+  "seed": 42,
+  "scenario": {
+    "name": "The Last Frontier",
+    "towns": [
+      {
+        "name": "Rust Watch",
+        "population": 510,
+        "fertility": 81,
+        "treasury": 1000,
+        "food_days": 3
+      },
+      {
+        "name": "Ember Hold",
+        "population": 383,
+        "fertility": 95,
+        "treasury": 1000,
+        "food_days": 3
+      },
+      {
+        "name": "Stone Crossing",
+        "population": 341,
+        "fertility": 83,
+        "treasury": 1000,
+        "food_days": 3
+      },
+      {
+        "name": "Hollow Camp",
+        "population": 299,
+        "fertility": 79,
+        "treasury": 1000,
+        "food_days": 3
+      },
+      {
+        "name": "Iron Watch",
+        "population": 467,
+        "fertility": 82,
+        "treasury": 1000,
+        "food_days": 3
+      }
+    ],
+    "max_population": 4000,
+    "drought_chance": 45,
+    "raid_chance": 30,
+    "days_per_year": 365,
+    "rules": {
+      "name": "Harsh Frontier",
+      "climate": {
+        "drought_min_days": 9,
+        "drought_max_days": 24,
+        "drought_yield_divisor": 8,
+        "raid_min_threat": 50,
+        "raid_max_threat": 85,
+        "raid_loss_divisor": 3
+      },
+      "economy": {
+        "warehouse_days": 14,
+        "farm_base_yield": 3,
+        "farm_skill_divisor": 35,
+        "merchant_income": 3,
+        "fed_health_gain": 2,
+        "hunger_damage": 8
+      },
+      "agents": {
+        "rest_threshold": 35,
+        "rest_gain": 32,
+        "work_energy_cost": 10,
+        "quest_energy_cost": 8,
+        "social_interval": 7,
+        "affinity_gain": 5
+      },
+      "quests": {
+        "relief_enabled": true,
+        "patrol_enabled": true,
+        "relief_reward": 48,
+        "patrol_reward": 40,
+        "minimum_treasury": 8,
+        "deadline_days": 14,
+        "duration_days": 3,
+        "retry_interval": 7,
+        "shortage_days": 3,
+        "recovery_days": 5,
+        "donor_offer_days": 6,
+        "donor_keep_days": 3,
+        "convoy_days": 5,
+        "assignment_health": 40,
+        "assignment_energy": 35,
+        "completion_health": 25,
+        "distance_penalty": 25,
+        "reputation_gain": 3,
+        "patrol_difficulty": 75,
+        "patrol_failure_damage": 15
+      },
+      "demography": {
+        "birth_divisor": 10,
+        "migration_floor": 3,
+        "adapt_professions": true
+      }
+    }
+  },
+  "initial_population": 2000,
+  "settlement_count": 5,
+  "simulated_mechanics": [
+    "Settlements, population, family records and NPC professions",
+    "Food production, storage, hunger and health",
+    "Droughts, road raids and settlement shortages",
+    "Relationships, births, deaths, migration and profession changes",
+    "Autonomous relief and patrol quests with causal event histories"
+  ],
+  "lore": "An original harsh frontier settlement world generated from bounded keywords.",
+  "not_simulated": [
+    "Political factions, kingdoms, diplomacy and war (settlements are stand-ins)",
+    "Magic, spells and supernatural resources",
+    "Explorable ruins, artifacts and discovery mechanics"
+  ],
+  "warnings": [
+    "Offline mode uses limited deterministic keywords, not a language model.",
+    "Only existing simulation mechanics are enabled; lore and unsupported features are descriptive, not executable."
+  ]
+}
