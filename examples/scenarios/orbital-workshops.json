@@ -1,0 +1,178 @@
+{
+  "name": "Starbound Reach",
+  "towns": [
+    {
+      "name": "Echo Anchorage",
+      "population": 28,
+      "fertility": 122,
+      "treasury": 1000,
+      "food_days": 8
+    },
+    {
+      "name": "Lumen Gate",
+      "population": 28,
+      "fertility": 90,
+      "treasury": 1000,
+      "food_days": 8
+    },
+    {
+      "name": "Pale Gate",
+      "population": 34,
+      "fertility": 105,
+      "treasury": 1000,
+      "food_days": 8
+    }
+  ],
+  "max_population": 180,
+  "drought_chance": 0,
+  "raid_chance": 0,
+  "days_per_year": 365,
+  "rules": {
+    "name": "Balanced",
+    "climate": {
+      "drought_min_days": 5,
+      "drought_max_days": 15,
+      "drought_yield_divisor": 5,
+      "raid_min_threat": 30,
+      "raid_max_threat": 69,
+      "raid_loss_divisor": 5
+    },
+    "economy": {
+      "warehouse_days": 20,
+      "farm_base_yield": 4,
+      "farm_skill_divisor": 35,
+      "merchant_income": 3,
+      "fed_health_gain": 2,
+      "hunger_damage": 5
+    },
+    "agents": {
+      "rest_threshold": 35,
+      "rest_gain": 32,
+      "work_energy_cost": 8,
+      "quest_energy_cost": 5,
+      "social_interval": 7,
+      "affinity_gain": 5
+    },
+    "quests": {
+      "relief_enabled": false,
+      "patrol_enabled": false,
+      "relief_reward": 30,
+      "patrol_reward": 20,
+      "minimum_treasury": 8,
+      "deadline_days": 10,
+      "duration_days": 2,
+      "retry_interval": 7,
+      "shortage_days": 2,
+      "recovery_days": 3,
+      "donor_offer_days": 4,
+      "donor_keep_days": 2,
+      "convoy_days": 4,
+      "assignment_health": 40,
+      "assignment_energy": 35,
+      "completion_health": 25,
+      "distance_penalty": 25,
+      "reputation_gain": 3,
+      "patrol_difficulty": 55,
+      "patrol_failure_damage": 15
+    },
+    "demography": {
+      "birth_divisor": 7,
+      "migration_floor": 5,
+      "adapt_professions": true
+    }
+  },
+  "trade_enabled": true,
+  "spatial_enabled": true,
+  "society_enabled": true,
+  "adventure_enabled": true,
+  "challenges": [
+    {
+      "key": "life_support",
+      "title": "Repair a life-support fault",
+      "trigger": "scheduled",
+      "interval": 9,
+      "difficulty": 85,
+      "reward": 20,
+      "approach": "skill",
+      "impact_stat": "health",
+      "impact": 15,
+      "benefit_stat": "health",
+      "benefit": 20,
+      "sector": "any"
+    },
+    {
+      "key": "signal",
+      "title": "Investigate an unexpected signal",
+      "trigger": "scheduled",
+      "interval": 16,
+      "difficulty": 85,
+      "reward": 20,
+      "approach": "skill",
+      "impact_stat": "energy",
+      "impact": 8,
+      "benefit_stat": "skill",
+      "benefit": 5,
+      "sector": "any"
+    },
+    {
+      "key": "maintenance",
+      "title": "Resolve a station maintenance incident",
+      "trigger": "scheduled",
+      "interval": 12,
+      "difficulty": 85,
+      "reward": 20,
+      "approach": "skill",
+      "impact_stat": "energy",
+      "impact": 20,
+      "benefit_stat": "energy",
+      "benefit": 25,
+      "sector": "any"
+    }
+  ],
+  "systems": {
+    "resources": [
+      {
+        "key": "ore",
+        "title": "Ore",
+        "initial": 50,
+        "capacity": 10000
+      },
+      {
+        "key": "components",
+        "title": "Components",
+        "initial": 0,
+        "capacity": 10000
+      }
+    ],
+    "jobs": [
+      {
+        "key": "collector",
+        "title": "Supply worker",
+        "role": "farmer",
+        "output": "ore",
+        "rate": 2,
+        "input": "",
+        "cost": 0
+      },
+      {
+        "key": "maker",
+        "title": "Specialist",
+        "role": "artisan",
+        "output": "components",
+        "rate": 1,
+        "input": "ore",
+        "cost": 2
+      }
+    ],
+    "factions": [],
+    "objectives": [
+      {
+        "key": "production_goal",
+        "title": "Build a shared stockpile",
+        "resource": "components",
+        "threshold": 100,
+        "town": 0
+      }
+    ]
+  }
+}

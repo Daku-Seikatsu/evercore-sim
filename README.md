@@ -1,11 +1,15 @@
 # EVERCORE
 
-[![Tests](https://github.com/Daku-Seikatsu/evercore-sim/actions/workflows/test.yml/badge.svg)](https://github.com/Daku-Seikatsu/evercore-sim/actions/workflows/test.yml) · **v0.8.1 preview** · Apache-2.0
+[![Tests](https://github.com/Daku-Seikatsu/evercore-sim/actions/workflows/test.yml/badge.svg)](https://github.com/Daku-Seikatsu/evercore-sim/actions/workflows/test.yml) · **v0.9.0 preview** · Apache-2.0
 **Describe a world. Let it live.**
 
 Evercore is an early, open-source, headless simulation toolkit for games and interactive fiction. Its residents pursue needs, settlements experience shortages and raids, agents take on quests, and the resulting history is recorded as a causal graph. Prompt-to-World uses a local language model to turn your description into a validated scenario. The simulation then runs independently, without any AI calls, API key, or runtime dependency beyond Python.
 
-> **v0.8.1 — experimental preview.** This is not a finished RPG, a rendering engine, or a production multiplayer server. API and save schema may change before v1.
+> **v0.9.0 — experimental preview.** This is not a finished RPG, a rendering engine, or a production multiplayer server. API and save schema may change before v1.
+
+## v0.9 — platform preview
+
+EVERCORE can now host a persistent simulation for native game clients and author data-driven resources, recipes, factions, levies and objectives. The Studio includes a JSON scenario editor; use `--systems` for the CLI planner and see [Systems authoring](docs/SYSTEMS.md). The original snapshot mode remains supported. For an authenticated, versioned native integration API, use the optional journal host; see [Developer integration](docs/HOST.md). Python and Godot host clients are tested live. Unity and Unreal reference adapters still require engine-side compilation and acceptance.
 
 ## Live World Studio — start here
 

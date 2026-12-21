@@ -23,6 +23,7 @@ def _prompt_options(parser):
     parser.add_argument("--model",default=DEFAULT_MODEL,help="Locally installed Ollama model")
     parser.add_argument("--ollama-port",type=int,default=DEFAULT_PORT,help="Loopback server port")
     parser.add_argument("--timeout",type=int,default=DEFAULT_TIMEOUT,help="Local AI request timeout in seconds")
+    parser.add_argument("--systems",action="store_true",help="Enable declarative resources, jobs, faction levies and objectives")
     parser.add_argument("--adventure",action="store_true",help="Enable playable avatar (implies geography)")
     parser.add_argument("--society",action="store_true",help="Enable NPC ambitions, households and governance")
     parser.add_argument("--spatial",action="store_true",help="Generate terrain and spatial journeys")
@@ -41,7 +42,7 @@ def _prompt_command(a):
         raise FileExistsError(f"destination already exists: {destination}")
     prompt=read_prompt(a.prompt_file) if a.prompt_file else a.prompt
     plan=plan_world(prompt,backend=a.backend,model=a.model,port=a.ollama_port,
-                    timeout=a.timeout,seed=a.seed,settlements=a.settlements,population=a.population)
+                    timeout=a.timeout,seed=a.seed,settlements=a.settlements,population=a.population,systems=a.systems)
     if a.trade or a.spatial or a.society or a.adventure:
         plan=replace(plan,scenario=replace(plan.scenario,trade_enabled=a.trade,spatial_enabled=a.spatial or a.adventure,society_enabled=a.society,adventure_enabled=a.adventure))
     result=plan.to_dict()
@@ -67,6 +68,9 @@ def main(argv=None):
     generate.add_argument("db",help="New SQLite world path"); _prompt_options(generate)
     generate.add_argument("--days",type=int,default=365,help="Initial simulated days (default 365)")
     studio=sub.add_parser("studio",help="Launch a local live World Studio"); studio.add_argument("db"); studio.add_argument("--port",type=int,default=8765)
+    j=sub.add_parser("journal-init");j.add_argument("db");j.add_argument("source");j.add_argument("--checkpoint-interval",type=int,default=32)
+    h=sub.add_parser("host");h.add_argument("db");h.add_argument("--port",type=int,default=8766);h.add_argument("--seconds-per-day",type=int,default=0);h.add_argument("--backup-dir");h.add_argument("--backup-every",type=int,default=300);h.add_argument("--checkpoint-interval",type=int,default=32)
+    j=sub.add_parser("journal-backup");j.add_argument("db");j.add_argument("destination")
     init=sub.add_parser("init"); init.add_argument("db"); init.add_argument("--seed",type=int,default=42); init.add_argument("--scenario"); init.add_argument("--rules")
     watch=sub.add_parser("watch"); watch.add_argument("db"); watch.add_argument("--interval",type=int,default=60); watch.add_argument("--ticks",type=int,default=0)
     run=sub.add_parser("run"); run.add_argument("db"); run.add_argument("--days",type=int,default=30)
@@ -75,7 +79,7 @@ def main(argv=None):
         x=sub.add_parser(name); x.add_argument("db"); x.add_argument("destination")
     validate=sub.add_parser("validate-scenario"); validate.add_argument("db",metavar="scenario",help="JSON scenario path")
     validate.add_argument("--rules")
-    for name in ("status","chronicle","report","ipc","events","explain","agents","quests","rules","society"):
+    for name in ("status","chronicle","report","ipc","events","explain","agents","quests","rules","society","systems"):
         x=sub.add_parser(name); x.add_argument("db")
         if name=="society": x.add_argument("--agent",type=int)
         if name=="chronicle": x.add_argument("--limit",type=int,default=10)
@@ -105,6 +109,15 @@ def main(argv=None):
         if a.command in ("plan","generate"):
             print(json.dumps(_prompt_command(a),indent=2,ensure_ascii=True))
             return 0
+        if a.command=="host":
+            from .host import launch as host_launch
+            host_launch(a.db,a.port,a.seconds_per_day,a.backup_dir,a.backup_every,a.checkpoint_interval);return 0
+        if a.command in ("journal-init","journal-backup"):
+            from .journal import JournalStore
+            if a.command=="journal-init":
+                w,_,_=WorldStore(a.source).load();rev=JournalStore(a.db,a.checkpoint_interval).create(w);result={"revision":rev,"day":w.day,"digest":w.digest()}
+            else:result=JournalStore(a.db).backup(a.destination)
+            print(json.dumps(result,indent=2));return 0
         if a.command=="studio":
             from .studio import launch
             launch(a.db,a.port)
@@ -151,6 +164,7 @@ def main(argv=None):
                 packet=dialogue_context(w,a.actor,a.topic,a.question) if a.command=="dialogue" else arc_context(w,a.arc)
                 result=render(packet,a.backend,a.model,a.ollama_port,a.timeout)
             elif a.command=="status": result=w.summary()
+            elif a.command=="systems":result=w.get_systems()
             elif a.command=="society":result=w.get_society() if a.agent is None else w.get_social_agent(a.agent)
             elif a.command=="rules": result=w.scenario.rules.to_dict()
             elif a.command=="agents":

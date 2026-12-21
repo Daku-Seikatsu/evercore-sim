@@ -42,3 +42,7 @@ Opt in with scenario `adventure_enabled=true` and `spatial_enabled=true` (CLI `-
 ## Living Narratives (v0.8)
 
 Read-only narrative observations are available on all existing saves, without a schema change. `arcs`, `rumors`, `dialogue` and `narrate_arc` operations are deterministic offline via JSONL. Studio also offers optional asynchronous local evidence selection and captures the day/revision of each result. See [Narratives](NARRATIVES.md) for exact bounds, model modes and polling.
+
+## Native host and systems (v0.9 preview)
+
+Versioned native localhost REST-like endpoints are documented in [HOST.md](HOST.md), including revision-checked commands and SDK examples. [SYSTEMS.md](SYSTEMS.md) documents bounded custom stockpiles, recipes, faction levies and objectives. Schema 8 is used only when systems are enabled; previous snapshots continue unchanged. The v1 host wire identifier is a preview contract, not a stable 1.0 compatibility guarantee.

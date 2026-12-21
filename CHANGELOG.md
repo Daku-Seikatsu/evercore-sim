@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.0 — Platform preview
+
+- Data-only custom resources, job recipes, factions and periodic resource levies, and latched stockpile objectives; optional prompt authoring, validated JSON editor and export.
+- Schema 8 for custom systems, preserving schemas 1–7 and existing core digests.
+- Incremental command journal, atomic checkpoint compaction, bounded recovery, validated backups and stale revision checks.
+- Authenticated versioned localhost host with optional autonomous ticking and rolling per-process backup retention.
+- Python and Godot native clients tested live; Unity reference component and Unreal plugin source scaffold (engine compilation not verified).
+- Developer integration instructions, example authored scenario, reproducible journal benchmark and regression tests.
+
 ## 0.8.1 — Scenario relevance
 
 - Data-only custom incident templates with schedule/condition triggers, targeted stat effects, funded quests, bounded approaches and causal outcome checks.

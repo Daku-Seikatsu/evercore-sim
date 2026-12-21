@@ -1,0 +1,164 @@
+"""Bounded declarative world systems: stocks, recipes, faction levies, objectives."""
+from dataclasses import dataclass,asdict
+import re
+from .rules import integer,label
+
+BASE_ROLES=("farmer","merchant","guard","adventurer","artisan")
+def key(s):
+    if not isinstance(s,str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,23}",s):raise ValueError("Invalid system identifier")
+    return s
+
+@dataclass(frozen=True,slots=True)
+class Resource:
+    key:str
+    title:str
+    initial:int=50
+    capacity:int=10000
+    def __post_init__(self):
+        key(self.key);label(self.title,"resource")
+        integer(self.capacity,1,1000000,"capacity");integer(self.initial,0,self.capacity,"initial stock")
+
+@dataclass(frozen=True,slots=True)
+class Job:
+    key:str
+    title:str
+    role:str
+    output:str
+    rate:int=1
+    input:str=""
+    cost:int=0
+    def __post_init__(self):
+        key(self.key);label(self.title,"job");key(self.output)
+        if self.role not in BASE_ROLES:raise ValueError("Unknown base role")
+        integer(self.rate,1,20,"rate");integer(self.cost,0,20,"cost")
+        if self.input:
+            key(self.input)
+            if self.input==self.output or not self.cost:raise ValueError("Invalid conversion")
+        elif self.cost:raise ValueError("Cost without input")
+
+@dataclass(frozen=True,slots=True)
+class Faction:
+    key:str
+    title:str
+    seat:int
+    members:tuple[int,...]
+    levy_resource:str=""
+    levy:int=0
+    interval:int=7
+    def __post_init__(self):
+        key(self.key);label(self.title,"faction")
+        integer(self.seat,1,32,"seat")
+        if not isinstance(self.members,tuple) or not 1<=len(self.members)<=32:raise ValueError("Invalid members")
+        for i in self.members:integer(i,1,32,"member")
+        if len(set(self.members))!=len(self.members) or self.seat not in self.members:raise ValueError("Invalid membership")
+        integer(self.levy,0,500,"levy");integer(self.interval,1,365,"interval")
+        if self.levy_resource:key(self.levy_resource)
+        if bool(self.levy)!=bool(self.levy_resource):raise ValueError("Levy needs resource and amount")
+
+@dataclass(frozen=True,slots=True)
+class Objective:
+    key:str
+    title:str
+    resource:str
+    threshold:int
+    town:int=0
+    def __post_init__(self):
+        key(self.key);label(self.title,"objective");key(self.resource)
+        integer(self.threshold,1,32000000,"threshold");integer(self.town,0,32,"town")
+
+@dataclass(frozen=True,slots=True)
+class Systems:
+    resources:tuple[Resource,...]
+    jobs:tuple[Job,...]=()
+    factions:tuple[Faction,...]=()
+    objectives:tuple[Objective,...]=()
+    def __post_init__(self):
+        for records,cls,limit in ((self.resources,Resource,12),(self.jobs,Job,12),(self.factions,Faction,8),(self.objectives,Objective,8)):
+            if not isinstance(records,tuple) or len(records)>limit or any(type(r) is not cls for r in records) or len({r.key for r in records})!=len(records):raise ValueError("Invalid system records")
+        if not self.resources:raise ValueError("At least one custom resource")
+        keys={r.key for r in self.resources}
+        if any(j.output not in keys or (j.input and j.input not in keys) for j in self.jobs) or any(f.levy_resource and f.levy_resource not in keys for f in self.factions) or any(o.resource not in keys for o in self.objectives):raise ValueError("Unknown resource reference")
+        if len({j.role for j in self.jobs})!=len(self.jobs):raise ValueError("One custom job per base role")
+        members=[i for f in self.factions for i in f.members]
+        if len(members)!=len(set(members)):raise ValueError("Duplicate faction membership")
+    def validate_towns(self,count):
+        if any(i>count for f in self.factions for i in f.members) or any(o.town>count for o in self.objectives):raise ValueError("Unknown systems settlement")
+    @classmethod
+    def from_dict(cls,raw):
+        if not isinstance(raw,dict) or set(raw)-{"resources","jobs","factions","objectives"} or "resources" not in raw:raise ValueError("Invalid systems definition")
+        result={}
+        for name,typ,lim in (("resources",Resource,12),("jobs",Job,12),("factions",Faction,8),("objectives",Objective,8)):
+            vals=raw.get(name,[])
+            if not isinstance(vals,(tuple,list)) or len(vals)>lim or any(not isinstance(v,dict) for v in vals):raise ValueError("Invalid system list")
+            if name=="factions" and any(not isinstance(v.get("members"),(tuple,list)) or len(v["members"])>32 for v in vals):raise ValueError("Invalid faction members")
+            try:
+                result[name]=tuple(typ(**({**v,"members":tuple(v["members"])} if name=="factions" else v)) for v in vals)
+            except (TypeError,KeyError) as exc:raise ValueError("Invalid system fields") from exc
+        return cls(**result)
+
+class SystemState:
+    def __init__(self,spec,ntowns):
+        self.stock={i:{r.key:r.initial for r in spec.resources} for i in range(1,ntowns+1)}
+        self.completed={}
+    def snapshot(self):
+        return {"stock":{str(i):dict(v) for i,v in self.stock.items()},"completed":dict(self.completed)}
+    def view(self,w):
+        return {"enabled":True,"definition":asdict(w.scenario.systems),**self.snapshot()}
+    def transfer(self,w,source,target,resource,amount,kind="system_transfer"):
+        integer(source,1,len(w.towns),"source");integer(target,1,len(w.towns),"target");integer(amount,1,1000000,"amount")
+        caps={r.key:r.capacity for r in w.scenario.systems.resources}
+        if source==target or not isinstance(resource,str) or resource not in caps or self.stock[source][resource]<amount or self.stock[target][resource]+amount>caps[resource]:raise ValueError("Invalid resource transfer")
+        from .engine import MAX_EVENTS
+        if len(w.events)>=MAX_EVENTS:raise ValueError("Event history full")
+        self.stock[source][resource]-=amount;self.stock[target][resource]+=amount
+        return w._emit(kind,target,summary=f"{amount} {resource} moved from {w.towns[source].name} to {w.towns[target].name}.")
+    def tick(self,w,pop,busy):
+        spec=w.scenario.systems
+        caps={r.key:r.capacity for r in spec.resources}
+        for tid,people in pop.items():
+            counts={r:0 for r in BASE_ROLES}
+            for a in people:
+                if a.alive and a.age>=16 and a.id not in busy and a.action.startswith("work:"):counts[a.role]+=1
+            stock=self.stock[tid]
+            for j in spec.jobs:
+                units=min(counts[j.role],(caps[j.output]-stock[j.output])//j.rate)
+                if j.input:units=min(units,stock[j.input]//j.cost);stock[j.input]-=units*j.cost
+                stock[j.output]+=units*j.rate
+        for f in spec.factions:
+            if f.levy and w.day%f.interval==0:
+                for source in f.members:
+                    if source==f.seat:continue
+                    r=f.levy_resource
+                    n=min(f.levy,self.stock[source][r],caps[r]-self.stock[f.seat][r])
+                    if n:self.transfer(w,source,f.seat,r,n,"system_levy")
+        for o in spec.objectives:
+            if o.key in self.completed:continue
+            amount=self.stock[o.town][o.resource] if o.town else sum(s[o.resource] for s in self.stock.values())
+            if amount>=o.threshold:
+                self.completed[o.key]=w._emit("system_objective",o.town or 1,summary=f"{o.key}: {o.title} achieved ({amount} {o.resource}).")
+    @classmethod
+    def restore(cls,w,raw):
+        if not isinstance(raw,dict) or set(raw)!={"stock","completed"} or not isinstance(raw["stock"],dict) or not isinstance(raw["completed"],dict):raise ValueError("Invalid system state")
+        state=cls(w.scenario.systems,len(w.towns));caps={r.key:r.capacity for r in w.scenario.systems.resources}
+        if set(raw["stock"])!={str(t) for t in w.towns}:raise ValueError("Invalid stock towns")
+        for t,stock in raw["stock"].items():
+            if not isinstance(stock,dict) or set(stock)!=set(caps):raise ValueError("Invalid stock resources")
+            state.stock[int(t)]={k:integer(v,0,caps[k],"stock") for k,v in stock.items()}
+        objectives={o.key:o for o in w.scenario.systems.objectives}
+        for k,eid in raw["completed"].items():
+            if k not in objectives:raise ValueError("Unknown objective")
+            integer(eid,1,len(w.events),"objective event")
+            e=w.events[eid-1]
+            if e.kind!="system_objective" or e.town!=(objectives[k].town or 1) or not e.summary.startswith(k+": "):raise ValueError("Invalid objective linkage")
+            state.completed[k]=eid
+        return state
+
+def offline_systems(prompt,scenario):
+    from .profiles import select
+    profile,_=select(prompt)
+    names={"dystopian":("materials","manufactured_goods"),"space":("ore","components"),"outbreak":("supplies","medical_kits"),"campus":("study_materials","projects"),"competition":("training_supplies","equipment"),"urban":("materials","infrastructure_parts")}
+    resource,product=names.get(profile,("materials","goods"))
+    r=(Resource(resource,resource.replace("_"," ").title()),Resource(product,product.replace("_"," ").title(),0))
+    jobs=(Job("collector","Supply worker","farmer",resource,2),Job("maker","Specialist","artisan",product,1,resource,2))
+    factions=(Faction("directorate","Central administration",1,tuple(range(1,len(scenario.towns)+1)),product,5,7),) if profile=="dystopian" else ()
+    return Systems(r,jobs,factions,(Objective("production_goal","Build a shared stockpile",product,100),))

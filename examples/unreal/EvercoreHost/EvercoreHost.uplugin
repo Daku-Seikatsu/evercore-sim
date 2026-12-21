@@ -1,0 +1,1 @@
+{"FileVersion":3,"Version":1,"VersionName":"0.9.0-preview","FriendlyName":"EVERCORE Host","Description":"Loopback native simulation host reference adapter","Category":"Gameplay","CanContainContent":false,"Modules":[{"Name":"EvercoreHost","Type":"Runtime","LoadingPhase":"Default"}]}

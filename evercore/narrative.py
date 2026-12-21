@@ -11,7 +11,7 @@ TONES = ("direct", "reflective", "warm")
 PUBLIC = frozenset(("settled","drought","road_raid","food_shortage","shortage_ended","quest_opened",
                     "quest_accepted","quest_completed","quest_failed","quest_cancelled","quest_expired",
                     "food_delivered","road_secured","site_discovered","trade_completed","trade_blocked",
-                    "trade_recovery","council_elected","council_policy","player_combat"))
+                    "trade_recovery","system_levy","system_objective","system_transfer","council_elected","council_policy","player_combat"))
 MAX_SCAN = 2000
 MAX_FACTS = 12
 MAX_QUEST_SCAN = 300

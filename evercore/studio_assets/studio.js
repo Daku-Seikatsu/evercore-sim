@@ -145,7 +145,7 @@ async function askNarrator(op,fields){
 }
 $("refresh-narrative").onclick=refreshNarratives;
 $("talk-npc").onclick=()=>askNarrator("dialogue",{actor:Number($("speaker-id").value),topic:$("dialogue-topic").value,question:$("dialogue-question").value});
-function render(s){let initial=!state?.world; if(state?.world && s.world && state.revision===s.revision && state.speed===s.speed && state.error===s.error){state=s;if(trackedId)drawMap(s.world,s.trade);return;} state=s;$("connection").textContent=s.generating?"Generating":"Local · saved";$("creator").hidden=!!s.world;$("dashboard").hidden=!s.world;$("generate").disabled=s.generating;$("generation-status").textContent=s.generating?"Planning your world…":s.error;if(!s.world)return;let w=s.world;$("world-title").textContent=w.world;$("clock").textContent="Day "+w.day;$("warning").textContent=s.error;metrics(w);const mechanics=$("scenario-mechanics"),templates=$("scenario-challenges");mechanics.hidden=!w.challenge_templates?.length;clear(templates);for(const c of w.challenge_templates||[])templates.append(node("div",c.title+" · "+c.trigger.replaceAll("_"," ")+" · every "+c.interval+" days when eligible · "+c.approach+" check · "+c.reward+"g","detail-line"));
+function render(s){let initial=!state?.world; if(state?.world && s.world && state.revision===s.revision && state.speed===s.speed && state.error===s.error){state=s;if(trackedId)drawMap(s.world,s.trade);return;} state=s;$("connection").textContent=s.generating?"Generating":"Local · saved";$("creator").hidden=!!s.world;$("dashboard").hidden=!s.world;$("generate").disabled=s.generating;$("generation-status").textContent=s.generating?"Planning your world…":s.error;if(!s.world)return;let w=s.world;$("world-title").textContent=w.world;$("clock").textContent="Day "+w.day;$("warning").textContent=s.error;metrics(w);const sp=$("systems-panel"),sd=$("systems-details");sp.hidden=!s.systems?.enabled;clear(sd);if(s.systems?.enabled){for(const [id,stock] of Object.entries(s.systems.stock)){let x=node("div",undefined,"town");x.append(node("strong",w.towns[Number(id)-1].name));for(const [k,v] of Object.entries(stock))x.append(node("small",k.replaceAll("_"," ")+": "+v));sd.append(x)}for(const o of s.systems.definition.objectives)sd.append(node("p",o.title+" · "+(s.systems.completed[o.key]?"achieved":"in progress")))}const mechanics=$("scenario-mechanics"),templates=$("scenario-challenges");mechanics.hidden=!w.challenge_templates?.length;clear(templates);for(const c of w.challenge_templates||[])templates.append(node("div",c.title+" · "+c.trigger.replaceAll("_"," ")+" · every "+c.interval+" days when eligible · "+c.approach+" check · "+c.reward+"g","detail-line"));
  document.querySelectorAll("[data-speed]").forEach(b=>{b.classList.toggle("active",Number(b.dataset.speed)===s.speed);b.setAttribute("aria-pressed",String(Number(b.dataset.speed)===s.speed))});
  drawMap(w,s.trade);renderSociety(s);renderAdventure(s);const events=$("events");clear(events);s.events.forEach(e=>events.append(eventRow(e)));
  const stories=$("stories");clear(stories);if(!s.chronicle.length)stories.append(node("p","Quest stories will appear after quests resolve."));s.chronicle.forEach(c=>{let x=node("div",undefined,"story");x.append(node("h3",c.title));c.events.slice(-3).forEach(e=>x.append(node("p",e.summary)));x.append(button("Trace outcome",()=>explain(c.events.at(-1).id)));stories.append(x)});
@@ -159,7 +159,7 @@ function selectTown(id){town=id;cursor=0;drawMap(state.world,state.trade);loadPa
 $("all-towns").onclick=()=>selectTown(null);$("agents-tab").onclick=()=>{tab="agents";cursor=0;loadPage()};$("quests-tab").onclick=()=>{tab="quests";cursor=0;loadPage()};$("back").onclick=()=>{cursor=0;loadPage()};$("next").onclick=()=>{if(!exhausted){cursor=nextCursor;loadPage()}};
 document.querySelectorAll("[data-speed]").forEach(b=>b.onclick=async()=>{try{render(await api("speed",{speed:Number(b.dataset.speed)}));loadPage()}catch(e){problem(e)}});
 $("step").onclick=async()=>{try{render(await api("step",{days:1}));loadPage()}catch(e){problem(e)}};
-$("generate").onclick=async()=>{try{$("generate").disabled=true;await api("generate",{prompt:$("prompt").value,backend:$("backend").value,model:$("model").value,seed:Number($("seed").value),trade:$("trade").checked,spatial:$("spatial").checked,society:$("society").checked,adventure:$("adventure").checked});await poll()}catch(e){problem(e);$("generate").disabled=false}};
+$("generate").onclick=async()=>{try{$("generate").disabled=true;await api("generate",{prompt:$("prompt").value,backend:$("backend").value,model:$("model").value,seed:Number($("seed").value),trade:$("trade").checked,spatial:$("spatial").checked,society:$("society").checked,adventure:$("adventure").checked,systems:$("systems").checked});await poll()}catch(e){problem(e);$("generate").disabled=false}};
 function redraw(){if(state?.world)drawMap(state.world,state.trade)}
 function pan(dx,dy){trackedId=null;panX+=dx;panY+=dy;redraw()}
 $("zoom-in").onclick=()=>{zoom=Math.min(4,zoom*1.25);redraw()};$("zoom-out").onclick=()=>{zoom=Math.max(.75,zoom/1.25);redraw()};
@@ -171,3 +171,18 @@ canvas.addEventListener("pointermove",e=>{if(!drag)return;let dx=e.clientX-drag.
 canvas.addEventListener("pointerup",e=>{if(!drag)return;if(!drag.moved){const r=canvas.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;const near=drawnMarkers.map(a=>({...a,d:Math.hypot(a.x-x,a.y-y)})).sort((a,b)=>a.d-b.d)[0];if(near&&near.d<9)inspect(near.id,"agents")}drag=null});
 canvas.addEventListener("pointercancel",()=>{drag=null});canvas.addEventListener("wheel",e=>{if(!state?.geography)return;e.preventDefault();zoom=Math.max(.75,Math.min(4,zoom*(e.deltaY<0?1.15:.87)));redraw()},{passive:false});
 window.addEventListener("resize",()=>{if(state?.world)drawMap(state.world,state.trade)});poll();setInterval(poll,1000);setInterval(()=>{if(state?.world&&state.speed)loadPage()},3000);
+
+async function authoredScenario(op){
+ const status=$("scenario-status");try{
+  if(op==="scenario_example"){$("authored-scenario").value=JSON.stringify(await api(op),null,2);status.textContent="Example loaded";return}
+  const scenario=JSON.parse($("authored-scenario").value);
+  const data=op==="create_scenario"?{scenario,seed:Number($("seed").value)}:{scenario};
+  const result=await api(op,data);
+  status.textContent=op==="validate_scenario"?"Valid scenario":"World created";
+  if(op==="create_scenario")render(result);
+ }catch(e){status.textContent=e.message}
+}
+$("scenario-example").onclick=()=>authoredScenario("scenario_example");
+$("scenario-validate").onclick=()=>authoredScenario("validate_scenario");
+$("scenario-create").onclick=()=>authoredScenario("create_scenario");
+$("export-scenario").onclick=async()=>{try{$("exported-scenario").value=JSON.stringify(await api("scenario"),null,2)}catch(e){problem(e)}};

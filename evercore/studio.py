@@ -9,7 +9,9 @@ import threading
 import webbrowser
 
 from .prompt_world import plan_world, DEFAULT_MODEL
-from .scenario import integer
+from .scenario import integer,Scenario
+from .engine import World
+from .systems import offline_systems
 from .storage import WorldStore, ConflictError
 from .trade import overview
 
@@ -38,6 +40,7 @@ class Studio:
                 "chronicle":w.chronicle(5) if w else [],
                 "geography":w.geo.view(w) if w and w.geo else None,
                 "adventure": w.get_adventure() if w else None,
+                "systems":w.get_systems() if w else None,
                 "society":w.society.view(w) if w and w.society else None,
                 "tracked": self.position(track) if track is not None and w and w.geo else None}
 
@@ -63,16 +66,16 @@ class Studio:
             raise
 
     def generate(self,req):
-        allowed={"op","prompt","backend","model","seed","trade","spatial","society","adventure"}
+        allowed={"op","prompt","backend","model","seed","trade","spatial","society","adventure","systems"}
         if set(req)-allowed: raise ValueError("Unknown generation field")
-        if type(req.get("trade",True)) is not bool or type(req.get("spatial",False)) is not bool or type(req.get("society",False)) is not bool or type(req.get("adventure",False)) is not bool: raise ValueError("feature flags must be boolean")
+        if type(req.get("systems",False)) is not bool or type(req.get("trade",True)) is not bool or type(req.get("spatial",False)) is not bool or type(req.get("society",False)) is not bool or type(req.get("adventure",False)) is not bool: raise ValueError("feature flags must be boolean")
         with self.lock:
             if self.world or self.generating or self.store.path.exists(): raise ValueError("World already exists; use a new database path")
             self.generating=True; self.error=""
         def task():
             try:
                 plan=plan_world(req.get("prompt"),backend=req.get("backend","offline"),
-                    model=req.get("model",DEFAULT_MODEL),seed=req.get("seed",42))
+                    model=req.get("model",DEFAULT_MODEL),seed=req.get("seed",42),systems=req.get("systems",False))
                 plan=replace(plan,scenario=replace(plan.scenario,trade_enabled=req.get("trade",True),spatial_enabled=req.get("spatial",False) or req.get("adventure",False),society_enabled=req.get("society",False),adventure_enabled=req.get("adventure",False)))
                 w=plan.create_world()
                 with self.lock:
@@ -122,9 +125,25 @@ class Studio:
             self.generate(req)
             return {"accepted":True}
         with self.lock:
-            fields={"arcs":{"limit","town"},"rumors":{"limit","town"},"dialogue":{"actor","topic","question","backend","model"},"narrate_arc":{"arc","backend","model"},"narration_result":{"id"},"adventure_action":{"revision","command"},"state":{"track"},"speed":{"speed"},"step":{"days"},"agents":{"after","town"},"quests":{"after","town"},"agent":{"id"},"quest":{"id"},"explain":{"id"}}
+            fields={"scenario_example":set(),"scenario":set(),"validate_scenario":{"scenario"},"create_scenario":{"scenario","seed"},"arcs":{"limit","town"},"rumors":{"limit","town"},"dialogue":{"actor","topic","question","backend","model"},"narrate_arc":{"arc","backend","model"},"narration_result":{"id"},"adventure_action":{"revision","command"},"state":{"track"},"speed":{"speed"},"step":{"days"},"agents":{"after","town"},"quests":{"after","town"},"agent":{"id"},"quest":{"id"},"explain":{"id"}}
             if op not in fields or set(req)-({"op"}|fields[op]): raise ValueError("Unknown operation or field")
             if op=="state": return self.state(req.get("track"))
+            if op=="scenario_example":
+                from dataclasses import replace
+                scenario=Scenario.demo()
+                return replace(scenario,systems=offline_systems("space colony",scenario)).to_dict()
+            if op=="validate_scenario":
+                scenario=Scenario.from_dict(req.get("scenario"))
+                return {"valid":True,"scenario":scenario.to_dict()}
+            if op=="create_scenario":
+                if self.world or self.generating or self.store.path.exists():raise ValueError("World already exists")
+                scenario=Scenario.from_dict(req.get("scenario"))
+                world=World(scenario,integer(req.get("seed",42),0,2**63-1,"seed"))
+                self.revision=self.store.create(world);self.world=world
+                return self.state()
+            if op=="scenario":
+                if not self.world:raise ValueError("Generate a world first")
+                return self.world.scenario.to_dict()
             if self.world is None: raise ValueError("Generate a world first")
             if op=="arcs": return self.world.story_arcs(req.get("limit",10),req.get("town"))
             if op=="rumors": return self.world.rumors(req.get("town"),req.get("limit",12))

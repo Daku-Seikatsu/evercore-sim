@@ -8,6 +8,7 @@ from .model import Agent, Town, Quest, Event
 from .scenario import Scenario, integer, ROLES
 from .rules import MAX_FOOD
 from .challenges import definitions,scheduled,resolve
+from .systems import SystemState
 
 SCHEMA = 2
 MAX_DAY = 365_000
@@ -28,6 +29,7 @@ class World:
         self.scenario = scenario or Scenario.demo()
         self.seed = integer(seed, 0, 2**63 - 1, "seed")
         self.day = 0
+        self.systems=SystemState(self.scenario.systems,len(self.scenario.towns)) if self.scenario.systems else None
         self.towns = {}
         self.agents = {}
         self.quests = {}
@@ -330,6 +332,7 @@ class World:
                 self._work_and_feed(t, pop[t.id], busy)
                 self._detect_needs(t, pop[t.id])
                 if self.scenario.challenges: scheduled(self,t,pop[t.id])
+            if self.systems:self.systems.tick(self,pop,busy)
             if self.adventure: self.adventure.tick(self)
             if self.geo: self.geo.tick(self,pop)
             if self.routes:
@@ -357,7 +360,7 @@ class World:
 
     def summary(self):
         pop = self._residents()
-        return {"schema": 7 if self.scenario.challenges else 6 if self.adventure else 5 if self.society else 4 if self.geo else 3 if self.routes else SCHEMA, "rules": self.scenario.rules.name, "world": self.scenario.name, "seed": self.seed, "day": self.day,
+        return {"schema": 8 if self.systems else 7 if self.scenario.challenges else 6 if self.adventure else 5 if self.society else 4 if self.geo else 3 if self.routes else SCHEMA, "rules": self.scenario.rules.name, "world": self.scenario.name, "seed": self.seed, "day": self.day,
             **({"challenge_templates":[asdict(c) for c in self.scenario.challenges]} if self.scenario.challenges else {}),
             "population": sum(map(len, pop.values())), "historical_agents": len(self.agents),
             "events": len(self.events), "quests": dict(Counter(q.status for q in self.quests.values())),
@@ -431,11 +434,19 @@ class World:
         from .narrative import arc_context,render
         return render(arc_context(self,arc))
 
+    def get_systems(self):
+        return self.systems.view(self) if self.systems else {"enabled":False}
+
+    def transfer_resource(self,source,target,resource,amount):
+        if not self.systems:raise ValueError("Custom systems disabled")
+        return self.systems.transfer(self,source,target,resource,amount)
+
     def snapshot(self):
-        data = {"schema": 7 if self.scenario.challenges else 6 if self.adventure else 5 if self.society else 4 if self.geo else 3 if self.routes else SCHEMA, "scenario": self.scenario.to_dict(), "seed": self.seed, "day": self.day,
+        data = {"schema": 8 if self.systems else 7 if self.scenario.challenges else 6 if self.adventure else 5 if self.society else 4 if self.geo else 3 if self.routes else SCHEMA, "scenario": self.scenario.to_dict(), "seed": self.seed, "day": self.day,
             "rng": self._rng.getstate(), "agents": [asdict(a) for a in self.agents.values()],
             "towns": [asdict(t) for t in self.towns.values()],
             "quests": [asdict(q) for q in self.quests.values()], "events": [asdict(e) for e in self.events]}
+        if self.systems:data["systems"]=self.systems.snapshot()
         if self.adventure: data["adventure"]=self.adventure.snapshot()
         if self.society: data["society"]=self.society.snapshot()
         if self.geo: data["geography"]=self.geo.snapshot()

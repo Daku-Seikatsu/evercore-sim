@@ -8,6 +8,7 @@ MAX_AGENTS = 10_000
 ROLES = ("farmer", "merchant", "guard", "adventurer", "artisan")
 from .rules import RulePack, integer, label
 from .challenges import Challenge,MAX_CHALLENGES,SECTORS
+from .systems import Systems
 
 @dataclass(frozen=True, slots=True)
 class TownSpec:
@@ -32,9 +33,13 @@ class Scenario:
     society_enabled: bool = False
     adventure_enabled: bool = False
     challenges: tuple[Challenge,...] = ()
+    systems: Systems | None = None
     def __post_init__(self):
         if not isinstance(self.challenges,tuple) or len(self.challenges)>MAX_CHALLENGES or any(type(c) is not Challenge for c in self.challenges) or len({c.key for c in self.challenges})!=len(self.challenges):
             raise ValueError("Invalid or duplicate scenario challenges")
+        if self.systems is not None:
+            if type(self.systems) is not Systems:raise ValueError("Invalid systems definition")
+            self.systems.validate_towns(len(self.towns))
         if type(self.adventure_enabled) is not bool or (self.adventure_enabled and not self.spatial_enabled):
             raise ValueError("Living Adventures requires Living Geography")
         if type(self.trade_enabled) is not bool or type(self.spatial_enabled) is not bool or type(self.society_enabled) is not bool:
@@ -63,6 +68,7 @@ class Scenario:
     def to_dict(self):
         data=asdict(self)
         if not self.challenges: data.pop('challenges')
+        if self.systems is None:data.pop('systems')
         for town in data['towns']:
             if not town['sector']: town.pop('sector')
         if not self.adventure_enabled: data.pop('adventure_enabled')
@@ -79,6 +85,7 @@ class Scenario:
         try:
             return cls(**{**raw, "towns": tuple(TownSpec(**t) for t in raw["towns"]),
                           "challenges": tuple(Challenge(**c) for c in challenges),
+                          "systems": Systems.from_dict(raw["systems"]) if raw.get("systems") is not None else None,
                           "rules": RulePack.from_dict(raw.get("rules",{}))})
         except (TypeError, KeyError) as exc:
             raise ValueError("invalid scenario fields") from exc

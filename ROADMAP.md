@@ -12,8 +12,8 @@ Our goal is a useful, testable simulation toolkit, not an impressive list of uni
 | 0.6 preview | Living Societies: motives, households, elections, policy budgets, profession changes and social observations | Conservation, replay, family and election validation; independent browser/model acceptance needed |
 | 0.7 preview | Living Adventures: playable resident, journey, inventory, combat, quest competition; Godot demo and typed client | Headless SDK integration and HTTP tests; independent graphical playtest still needed |
 | 0.8 preview | Living Narratives: causal arcs, NPC dialogue, grounded public reports, optional local evidence selection | Read-only replay, controlled local model transport, independent model and browser acceptance still needed |
-| 0.9 | Scale, durable event journal, migrations, dedicated host hardening | Measured workloads, recovery drills, threat model |
-| 1.0 | Stable API + maintained docs and tutorials | Independent integrations, documented support policy |
+| 0.9 preview | Declarative resources/recipes/levies/objectives, native loopback host, incremental journal, scenario editor and SDK references | Live Python/Godot, recovery and replay; remote/multi-user hardening and Unity/Unreal acceptance pending |
+| 1.0 | Stable API + maintained docs and tutorials | Independent integrations, remote deployment review, documented support policy |
 
 ## Sponsorship strategy
 

@@ -21,3 +21,5 @@
 - v0.8 original read-only narrative projections and structured selection renderer use the existing Ollama transport, Python standard library and Studio DOM controls. No external narrative text, characters or assets are bundled. Model weights remain independently installed and licensed by the user.
 
 - v0.8.1 original generic scenario profiles and data-only incident engine. No proprietary fictional names, story text, game levels or assets are included in these profiles. User prompts are not embedded in shipped tests; the regression uses an original thematic example.
+
+- v0.9 custom systems, journal host, Python/Godot clients and Unity/Unreal reference source are original implementations against the respective public engine APIs. No engine binaries, existing game assets, credentials or proprietary plugins are bundled.
