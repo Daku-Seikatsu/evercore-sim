@@ -89,6 +89,17 @@ def main(argv=None):
             x.add_argument("--role"); x.add_argument("--alive",action="store_true",default=None)
         if name=="quests":
             x.add_argument("--status"); x.add_argument("--kind")
+    for name in ("arcs","rumors","dialogue","narrate-arc"):
+        x=sub.add_parser(name);x.add_argument("db")
+        if name in ("arcs","rumors"):
+            x.add_argument("--town",type=int);x.add_argument("--limit",type=int,default=10)
+        else:
+            if name=="dialogue":
+                x.add_argument("actor",type=int);x.add_argument("--topic",default="auto");x.add_argument("--question",default="")
+            else: x.add_argument("arc",type=int)
+            x.add_argument("--backend",choices=("offline","ollama","auto"),default="offline")
+            x.add_argument("--model",default=DEFAULT_MODEL);x.add_argument("--ollama-port",type=int,default=DEFAULT_PORT)
+            x.add_argument("--timeout",type=int,default=20)
     a=p.parse_args(argv)
     try:
         if a.command in ("plan","generate"):
@@ -133,6 +144,12 @@ def main(argv=None):
                 return 0
             elif a.command=="run":
                 w.advance(a.days); store.save(w,revision); result=w.summary()
+            elif a.command=="arcs":result=w.story_arcs(a.limit,a.town)
+            elif a.command=="rumors":result=w.rumors(a.town,a.limit)
+            elif a.command in ("dialogue","narrate-arc"):
+                from .narrative import dialogue_context,arc_context,render
+                packet=dialogue_context(w,a.actor,a.topic,a.question) if a.command=="dialogue" else arc_context(w,a.arc)
+                result=render(packet,a.backend,a.model,a.ollama_port,a.timeout)
             elif a.command=="status": result=w.summary()
             elif a.command=="society":result=w.get_society() if a.agent is None else w.get_social_agent(a.agent)
             elif a.command=="rules": result=w.scenario.rules.to_dict()

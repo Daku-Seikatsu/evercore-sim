@@ -5,3 +5,5 @@
 #society-panel{margin-bottom:16px}#society-towns{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}#society-events{max-height:260px;min-height:48px}#society-towns button{margin-top:8px}
 
 .adventure-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0} #adventure-controls input{max-width:110px;margin-right:8px} #adventure-controls button:disabled{opacity:.45;cursor:not-allowed}
+
+#narrative-panel .story{margin:8px 0} #narrative-result{margin-top:14px;overflow-wrap:anywhere} #dialogue-question{width:100%;margin-bottom:8px} #narrative-panel .detail-line button{margin-left:8px}

@@ -17,3 +17,5 @@
 - v0.6 motives, co-resident household, governance and career rules and Studio social inspector are original implementations. No third-party code or characters are bundled.
 
 - v0.7 original adventure state and Godot reference client use standard Python/GDScript and Godot's built-in controls and HTTPRequest; no copied or bundled external game assets. Godot is an independently installed development tool (not included in the Python package).
+
+- v0.8 original read-only narrative projections and structured selection renderer use the existing Ollama transport, Python standard library and Studio DOM controls. No external narrative text, characters or assets are bundled. Model weights remain independently installed and licensed by the user.

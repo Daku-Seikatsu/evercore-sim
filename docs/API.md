@@ -38,3 +38,7 @@ A future Godot/.NET/Unity integration can launch or connect to a trusted host pr
 ## Living Adventures (v0.7)
 
 Opt in with scenario `adventure_enabled=true` and `spatial_enabled=true` (CLI `--adventure` implies geography). Read `get_adventure()`; use explicit `adventure_action(command)` or JSONL operations `adventure` and `adventure_action`. Studio actions additionally require the current database revision. See [commands and Godot SDK](ADVENTURES.md).
+
+## Living Narratives (v0.8)
+
+Read-only narrative observations are available on all existing saves, without a schema change. `arcs`, `rumors`, `dialogue` and `narrate_arc` operations are deterministic offline via JSONL. Studio also offers optional asynchronous local evidence selection and captures the day/revision of each result. See [Narratives](NARRATIVES.md) for exact bounds, model modes and polling.

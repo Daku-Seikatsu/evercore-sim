@@ -111,16 +111,50 @@ function renderAdventure(s){
  for(const item of ["blade","armor"])add((p.equipped[item]?"Unequip ":"Equip ")+item,{action:"equip",item});add("Use ration",{action:"use",item:"ration"});
  for(const quest of p.available)add("Claim quest #"+quest,{action:"claim",quest});
 }
+let narrativeBusy=false, narrativeSeq=0;
+async function refreshNarratives(){
+ const seq=++narrativeSeq;
+ try{
+  const [arcs,rumors]=await Promise.all([api("arcs",{limit:8}),api("rumors",{limit:8})]);
+  if(seq!==narrativeSeq)return;
+  const a=$("arc-list"),r=$("rumor-list");clear(a);clear(r);
+  a.append(node("small","As of day "+arcs.day+(arcs.partial?" · limited history":"")));
+  if(!arcs.arcs.length)a.append(node("p","No quest arcs yet. Advance time."));
+  for(const arc of arcs.arcs){
+   const item=node("div",undefined,"story");item.append(node("strong",arc.title+" · "+arc.status),node("p",arc.quests.map(q=>"#"+q.id+" "+q.status).join(" → ")),button("Read story",()=>askNarrator("narrate_arc",{arc:arc.id})),button("Trace origin",()=>explain(arc.id)));for(const parent of arc.parent_arcs)item.append(button("Linked origin #"+parent,()=>explain(parent)));a.append(item);
+  }
+  if(!rumors.reports.length)r.append(node("p","No recent public reports."));
+  for(const x of rumors.reports)r.append(eventRow({id:x.event,day:x.day,kind:"public report",summary:x.text}));
+ }catch(e){problem(e)}
+}
+async function askNarrator(op,fields){
+ if(narrativeBusy)return;
+ narrativeBusy=true;$("talk-npc").disabled=true;
+ const el=$("narrative-result");clear(el);el.append(node("p","Preparing grounded narrative…"));
+ try{
+  let reply=await api(op,{...fields,backend:$("narrator-backend").value,model:$("narrator-model").value});
+  for(let i=0;i<120&&reply.status==="pending";i++){await new Promise(r=>setTimeout(r,500));reply=await api("narration_result",{id:reply.id})}
+  clear(el);
+  if(reply.status!=="ready"){el.append(node("p",reply.error||"Narration is still pending; try again."));return}
+  const v=reply.result;
+  el.append(node("h3",v.speaker||"Story"),node("small","Day "+v.day+" · "+v.backend+" · "+v.tone+(reply.revision!==state.revision?" · historical snapshot":"")),node("p",v.text));
+  if(v.warning)el.append(node("p",v.warning));
+  for(const f of v.evidence){const b=node("div",undefined,"detail-line");b.append(node("small",f.scope));if(f.event)b.append(button("Event #"+f.event,()=>explain(f.event)));else b.append(node("span"," · snapshot fact"));el.append(b)}
+ }catch(e){clear(el);el.append(node("p",e.message))}
+ finally{narrativeBusy=false;$("talk-npc").disabled=false}
+}
+$("refresh-narrative").onclick=refreshNarratives;
+$("talk-npc").onclick=()=>askNarrator("dialogue",{actor:Number($("speaker-id").value),topic:$("dialogue-topic").value,question:$("dialogue-question").value});
 function render(s){let initial=!state?.world; if(state?.world && s.world && state.revision===s.revision && state.speed===s.speed && state.error===s.error){state=s;if(trackedId)drawMap(s.world,s.trade);return;} state=s;$("connection").textContent=s.generating?"Generating":"Local · saved";$("creator").hidden=!!s.world;$("dashboard").hidden=!s.world;$("generate").disabled=s.generating;$("generation-status").textContent=s.generating?"Planning your world…":s.error;if(!s.world)return;let w=s.world;$("world-title").textContent=w.world;$("clock").textContent="Day "+w.day;$("warning").textContent=s.error;metrics(w);
  document.querySelectorAll("[data-speed]").forEach(b=>{b.classList.toggle("active",Number(b.dataset.speed)===s.speed);b.setAttribute("aria-pressed",String(Number(b.dataset.speed)===s.speed))});
  drawMap(w,s.trade);renderSociety(s);renderAdventure(s);const events=$("events");clear(events);s.events.forEach(e=>events.append(eventRow(e)));
  const stories=$("stories");clear(stories);if(!s.chronicle.length)stories.append(node("p","Quest stories will appear after quests resolve."));s.chronicle.forEach(c=>{let x=node("div",undefined,"story");x.append(node("h3",c.title));c.events.slice(-3).forEach(e=>x.append(node("p",e.summary)));x.append(button("Trace outcome",()=>explain(c.events.at(-1).id)));stories.append(x)});
  if(s.plan){$("plan-panel").hidden=false;const x=$("plan-info");clear(x);x.append(node("p","Planner: "+s.plan.backend+" · "+(s.plan.model||"No model")),node("p",s.plan.lore));[...s.plan.warnings,...s.plan.not_simulated].forEach(v=>x.append(node("p",v)))}
- if(initial)loadPage();
+ if(initial){loadPage();refreshNarratives()}
 }
 async function poll(){if(busy)return;busy=true;try{render(await api("state",trackedId?{track:trackedId}:{}))}catch(e){$("connection").textContent="Disconnected";problem(e)}finally{busy=false}}
 async function loadPage(){let seq=++requestSeq;try{let p=await api(tab,{after:cursor,town});if(seq!==requestSeq)return;nextCursor=p.next;exhausted=p.exhausted;$("next").disabled=exhausted;$("back").disabled=cursor===0;$("filter").textContent=town?state.world.towns.find(t=>t.id===town).name:"All settlements";$("inspect-title").textContent=tab==="agents"?"Inspect residents":"Inspect quests";$("agents-tab").classList.toggle("active",tab==="agents");$("quests-tab").classList.toggle("active",tab==="quests");const records=$("records");clear(records);if(!p.items.length)records.append(node("p","No matching records on this page."));for(const a of p.items){let b=button("",()=>inspect(a.id,tab),"record");b.append(node("strong",tab==="agents"?a.name+" · "+a.role:"Quest #"+a.id+" · "+a.kind),node("small",tab==="agents"?`${a.alive?a.action:"Deceased"} · age ${a.age} · health ${a.health} · energy ${a.energy}`:`${a.status} · reward ${a.reward} gold · day ${a.created}`));records.append(b)}}catch(e){problem(e)}}
-async function inspect(id,kind){try{if(kind==="agents"){let r=await api("agent",{id}),a=r.agent;showDetail(a.name,[["Role",a.role],["Settlement",state.world.towns[a.town-1].name],["Age",a.age],["Action",a.action],["Alive",a.alive],["Health",a.health],["Energy",a.energy],["Gold",a.gold],["Courage",a.courage],["Skill",a.skill],["Reputation",a.reputation],["Relationships",Object.entries(a.relations).map(([i,v])=>"#"+i+" affinity "+v).join(", ")||"None"],["Parents",a.parents.join(", ")||"None"]],r.memories);if(r.society){const d=$("detail"),p=r.society;d.append(node("h2","Motivation & family"),node("div","Ambition: "+p.ambition),node("div","Current goal: "+p.goal.replaceAll("_"," ")),node("div","Household: "+(p.household||"Independent")),node("div","Children: "+p.child_count));if(p.partner)d.append(button("Inspect partner #"+p.partner,()=>inspect(p.partner,"agents")));for(const i of p.children.slice(0,12))d.append(button("Child #"+i,()=>inspect(i,"agents")));for(const i of p.parents)d.append(button("Parent #"+i,()=>inspect(i,"agents")))}if(r.position){$("detail").append(button("Track on map",()=>{trackedId=id;state.tracked=r.position;drawMap(state.world,state.trade)}))}}else{let r=await api("quest",{id}),q=r.quest;showDetail("Quest #"+q.id,[["Kind",q.kind],["Status",q.status],["Reward",q.reward],["Assigned NPC",q.agent||"Unassigned"],["Deadline",q.deadline]],r.history.events)}}catch(e){problem(e)}}
+async function inspect(id,kind){try{if(kind==="agents"){let r=await api("agent",{id}),a=r.agent;$("speaker-id").value=id;showDetail(a.name,[["Role",a.role],["Settlement",state.world.towns[a.town-1].name],["Age",a.age],["Action",a.action],["Alive",a.alive],["Health",a.health],["Energy",a.energy],["Gold",a.gold],["Courage",a.courage],["Skill",a.skill],["Reputation",a.reputation],["Relationships",Object.entries(a.relations).map(([i,v])=>"#"+i+" affinity "+v).join(", ")||"None"],["Parents",a.parents.join(", ")||"None"]],r.memories);if(r.society){const d=$("detail"),p=r.society;d.append(node("h2","Motivation & family"),node("div","Ambition: "+p.ambition),node("div","Current goal: "+p.goal.replaceAll("_"," ")),node("div","Household: "+(p.household||"Independent")),node("div","Children: "+p.child_count));if(p.partner)d.append(button("Inspect partner #"+p.partner,()=>inspect(p.partner,"agents")));for(const i of p.children.slice(0,12))d.append(button("Child #"+i,()=>inspect(i,"agents")));for(const i of p.parents)d.append(button("Parent #"+i,()=>inspect(i,"agents")))}if(r.position){$("detail").append(button("Track on map",()=>{trackedId=id;state.tracked=r.position;drawMap(state.world,state.trade)}))}}else{let r=await api("quest",{id}),q=r.quest;showDetail("Quest #"+q.id,[["Kind",q.kind],["Status",q.status],["Reward",q.reward],["Assigned NPC",q.agent||"Unassigned"],["Deadline",q.deadline]],r.history.events)}}catch(e){problem(e)}}
 function selectTown(id){town=id;cursor=0;drawMap(state.world,state.trade);loadPage()}
 $("all-towns").onclick=()=>selectTown(null);$("agents-tab").onclick=()=>{tab="agents";cursor=0;loadPage()};$("quests-tab").onclick=()=>{tab="quests";cursor=0;loadPage()};$("back").onclick=()=>{cursor=0;loadPage()};$("next").onclick=()=>{if(!exhausted){cursor=nextCursor;loadPage()}};
 document.querySelectorAll("[data-speed]").forEach(b=>b.onclick=async()=>{try{render(await api("speed",{speed:Number(b.dataset.speed)}));loadPage()}catch(e){problem(e)}});

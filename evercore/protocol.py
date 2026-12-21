@@ -7,7 +7,7 @@ def dispatch(world, request):
     if not isinstance(request, dict) or not isinstance(request.get("op"), str):
         raise ValueError("expected a request object with op")
     op = request["op"]
-    allowed = {"status":{"op"}, "adventure":{"op"}, "adventure_action":{"op","command"}, "advance":{"op","days"}, "events":{"op","after","limit","town","kind","quest"},
+    allowed = {"status":{"op"}, "arcs":{"op","limit","town"}, "rumors":{"op","limit","town"}, "dialogue":{"op","actor","topic","question"}, "narrate_arc":{"op","arc"}, "adventure":{"op"}, "adventure_action":{"op","command"}, "advance":{"op","days"}, "events":{"op","after","limit","town","kind","quest"},
                "agents":{"op","after","limit","town","role","alive"},
                "quests":{"op","after","limit","town","status","kind"},
                "agent":{"op","id"},"quest":{"op","id"},"rules":{"op"},"society":{"op"},"social_agent":{"op","id"},
@@ -16,6 +16,10 @@ def dispatch(world, request):
         raise ValueError("unsupported operation or fields")
     if op=="adventure": return world.get_adventure()
     if op=="adventure_action": return world.adventure_action(request.get("command"))
+    if op=="arcs": return world.story_arcs(request.get("limit",10),request.get("town"))
+    if op=="rumors": return world.rumors(request.get("town"),request.get("limit",12))
+    if op=="dialogue": return world.dialogue(request.get("actor"),request.get("topic","auto"),request.get("question",""))
+    if op=="narrate_arc": return world.narrate_arc(request.get("arc"))
     if op=="status": return world.summary()
     if op=="advance": return world.advance(integer(request.get("days",1),1,365,"days"))
     if op=="explain": return world.explain(request.get("event"),request.get("limit",100))

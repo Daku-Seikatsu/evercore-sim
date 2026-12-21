@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.0 — Living Narratives preview
+
+- Read-only quest arcs grouped by a shared initiating event, causal links between arcs, and recorded branching outcomes.
+- NPC dialogue grounded in personal memories, home-settlement public reports, existing goals, relationships, requests and discoveries.
+- Deterministic offline narration and optional local Ollama structured evidence/tone selection; no arbitrary generated prose, tools or canonical mutation.
+- Studio narrative panel with source-event inspection and background model requests; CLI and JSONL narrative observations.
+- Existing save schemas and simulation hashes are unchanged. No new runtime dependencies.
+
 ## 0.7.0 — Living Adventures preview
 
 - Opt-in persistent resident avatar, local travel and landmark exploration, deterministic road encounters, inventory, equipment, ration purchases and reputation.

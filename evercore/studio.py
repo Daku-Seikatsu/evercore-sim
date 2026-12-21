@@ -25,6 +25,8 @@ class Studio:
         self.error=""
         self.plan_info=None
         self.generating=False
+        self.narration=None
+        self.narration_id=0
         if self.store.path.exists():
             self.world,self.revision,_=self.store.load()
 
@@ -83,6 +85,36 @@ class Studio:
                 with self.lock: self.generating=False
         threading.Thread(target=task,daemon=True).start()
 
+    def start_narration(self,req):
+        from .narrative import dialogue_context,arc_context,render
+        from .prompt_world import _model_id
+        if not self.world: raise ValueError("Generate a world first")
+        if self.narration and self.narration["status"]=="pending": raise ValueError("Narrator is busy")
+        backend=req.get("backend","offline")
+        if backend not in ("offline","ollama","auto"): raise ValueError("Unknown narrator backend")
+        model=req.get("model",DEFAULT_MODEL)
+        if backend!="offline": _model_id(model)
+        if req["op"]=="dialogue":
+            packet=dialogue_context(self.world,req.get("actor"),req.get("topic","auto"),req.get("question",""))
+        else:
+            packet=arc_context(self.world,req.get("arc"))
+        self.narration_id+=1
+        job={"id":self.narration_id,"status":"pending","revision":self.revision,"day":self.world.day}
+        self.narration=job
+        if backend=="offline":
+            self.narration={**job,"status":"ready","result":render(packet)}
+        else:
+            def work():
+                try:
+                    result=render(packet,backend,model,timeout=20)
+                    outcome={**job,"status":"ready","result":result}
+                except (ValueError,TypeError,OSError,RecursionError):
+                    outcome={**job,"status":"error","error":"Local narration failed; try offline or auto."}
+                with self.lock:
+                    self.narration=outcome
+            threading.Thread(target=work,daemon=True).start()
+        return dict(self.narration)
+
     def dispatch(self,req):
         if not isinstance(req,dict) or not isinstance(req.get("op"),str): raise ValueError("Invalid request")
         op=req["op"]
@@ -90,10 +122,16 @@ class Studio:
             self.generate(req)
             return {"accepted":True}
         with self.lock:
-            fields={"adventure_action":{"revision","command"},"state":{"track"},"speed":{"speed"},"step":{"days"},"agents":{"after","town"},"quests":{"after","town"},"agent":{"id"},"quest":{"id"},"explain":{"id"}}
+            fields={"arcs":{"limit","town"},"rumors":{"limit","town"},"dialogue":{"actor","topic","question","backend","model"},"narrate_arc":{"arc","backend","model"},"narration_result":{"id"},"adventure_action":{"revision","command"},"state":{"track"},"speed":{"speed"},"step":{"days"},"agents":{"after","town"},"quests":{"after","town"},"agent":{"id"},"quest":{"id"},"explain":{"id"}}
             if op not in fields or set(req)-({"op"}|fields[op]): raise ValueError("Unknown operation or field")
             if op=="state": return self.state(req.get("track"))
             if self.world is None: raise ValueError("Generate a world first")
+            if op=="arcs": return self.world.story_arcs(req.get("limit",10),req.get("town"))
+            if op=="rumors": return self.world.rumors(req.get("town"),req.get("limit",12))
+            if op in ("dialogue","narrate_arc"): return self.start_narration(req)
+            if op=="narration_result":
+                if type(req.get("id")) is not int or not self.narration or req["id"]!=self.narration["id"]: raise ValueError("Narration result unavailable")
+                return dict(self.narration)
             if op=="adventure_action":
                 if type(req.get("revision")) is not int or req["revision"]!=self.revision: raise ValueError("Stale world revision; refresh")
                 self.speed=0

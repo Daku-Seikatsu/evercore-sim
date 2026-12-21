@@ -21,3 +21,7 @@ v0.6 validates society feature flag, household founders and parentage, unique ad
 ### v0.7 avatar and Godot integration
 
 The avatar API validates exact command fields, integer IDs, inventory/equipment bounds, availability, one action per simulated day and original quest escrow; no arbitrary code or file paths are accepted. Studio checks exact Origin/Host, ephemeral token and current revision before mutation, then persists through SQLite CAS. Rejected operations do not advance the world. Godot connects only to loopback and does not persist credentials or follow redirects. This remains a trusted-local-user system; a process running under that same user can access the local database and token. Do not use it as a remote or multiplayer server.
+
+### v0.8 narrative adapter
+
+Narrative requests are bounded, typed, read-only observations. Studio restricts model access to the existing validated loopback transport and fixed port, uses the existing exact Origin/Host/token checks, limits concurrent narration to one job and keeps only the latest result in memory. Structured model selections are validated against the actual supplied evidence set; arbitrary text, tools and extra fields are rejected. Output is rendered through textContent. Model requests occur only on explicit ollama/auto selection. Local fictional character facts and user-entered questions can reach the user-controlled daemon: choose offline to avoid this. Dialogue knowledge scope is not an authorization boundary. No production service approval.

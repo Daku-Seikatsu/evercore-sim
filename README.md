@@ -1,11 +1,11 @@
 # EVERCORE
 
-[![Tests](https://github.com/Daku-Seikatsu/evercore-sim/actions/workflows/test.yml/badge.svg)](https://github.com/Daku-Seikatsu/evercore-sim/actions/workflows/test.yml) · **v0.7.0 preview** · Apache-2.0
+[![Tests](https://github.com/Daku-Seikatsu/evercore-sim/actions/workflows/test.yml/badge.svg)](https://github.com/Daku-Seikatsu/evercore-sim/actions/workflows/test.yml) · **v0.8.0 preview** · Apache-2.0
 **Describe a world. Let it live.**
 
 Evercore is an early, open-source, headless simulation toolkit for games and interactive fiction. Its residents pursue needs, settlements experience shortages and raids, agents take on quests, and the resulting history is recorded as a causal graph. Prompt-to-World uses a local language model to turn your description into a validated scenario. The simulation then runs independently, without any AI calls, API key, or runtime dependency beyond Python.
 
-> **v0.7.0 — experimental preview.** This is not a finished RPG, a rendering engine, or a production multiplayer server. API and save schema may change before v1.
+> **v0.8.0 — experimental preview.** This is not a finished RPG, a rendering engine, or a production multiplayer server. API and save schema may change before v1.
 
 ## Live World Studio — start here
 
@@ -18,6 +18,10 @@ python -m evercore studio myworld.db
 Open the printed loopback URL (normally http://127.0.0.1:8765). For a new path, describe a world, choose the offline planner or a locally installed Ollama model, and generate. For an existing save, inspect it directly. Pause or run 1, 5, or 20 simulated days per second (actual speed depends on workload). Click settlements, NPCs, quests and events to inspect real state and causal history. Every advance saves to the same SQLite world. Keep the terminal running for autonomous time progression; closing the browser alone does not stop it.
 
 New Studio worlds enable Living Adventures, Living Geography, Living Societies and faction trade by default. Pause time, inspect a resident and join using their ID. The yellow player marker travels through the shared world; buy equipment, explore landmarks, fight abstract road threats or claim local quests. Advance days to resolve journeys and requests, or leave the world running without joining. See [Living Adventures and Godot](docs/ADVENTURES.md). NPCs have seeded ambitions, form adult households, elect local stewards and adjust careers to needs. Inspect these in the Living Societies panel. Watch seeded terrain, NPC work locations, traveling caravans, quest journeys and landmark exploration. Zoom, pan or track an NPC. Existing saves retain their behavior; non-spatial worlds still show the schematic map. See [Living Societies](docs/SOCIETY.md), [Living Geography](docs/GEOGRAPHY.md) and [Live World Studio](docs/STUDIO.md).
+
+### Living Narratives (new in v0.8)
+
+Every existing or newly generated world now supports read-only story arcs, NPC conversations and historical public reports. In Studio, refresh stories to see real quest attempts grouped by their causes; ask an NPC about their needs, local news, memories, relationships or discoveries. Choose the offline narrator (default), or explicitly enable local Ollama to select relevant evidence and tone. The model cannot change simulation state or supply unverified prose; the renderer uses actual recorded facts. See [Living Narratives](docs/NARRATIVES.md).
 
 ## Prompt-to-World — command line
 
@@ -101,6 +105,7 @@ Nothing runs while the host is switched off; catch-up computes elapsed events wh
 
 | Capability | Status |
 |---|---|
+| Living Narratives: causal chains, grounded NPC dialogue, public reports, local evidence selection | Implemented (preview) |
 | Living Societies: ambitions, households, elections, council budgets, careers | Implemented (preview) |
 | Living Geography: terrain, pathfinding, travel, cargo escrow and exploration | Implemented (preview) |
 | Live World Studio, time controls, schematic map, NPC/quest/causal inspectors | Implemented (preview) |
@@ -116,7 +121,8 @@ Nothing runs while the host is switched off; catch-up computes elapsed events wh
 | Offline searchable world inspector | Implemented |
 | Validated declarative rule packs and host observation API | Implemented (preview) |
 | SQLite backup and schema-1 migration | Implemented |
-| Godot/Unity/Roblox SDK, multiplayer, full political systems and wars, full GOAP, 3D world, LLM prose | Roadmap — not implemented |
+| Godot 4 reference client | Implemented (preview; live headless integration tested) |
+| Unity/Roblox integration, multiplayer, full political systems and wars, full GOAP, 3D world, unconstrained LLM prose | Roadmap — not implemented |
 
 ## Architecture
 

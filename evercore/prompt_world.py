@@ -216,6 +216,10 @@ class OllamaPlanner:
             {"role":"user","content":user}],"format":schema,"stream":False,"think":False,
             "options":{"temperature":0.1,"seed":seed%(2**31),"num_ctx":8192,"num_predict":3072}},
             ensure_ascii=True).encode("utf-8")
+        return self._chat(payload)
+
+    def _chat(self,payload):
+        """Shared bounded local structured-response transport."""
         conn=http.client.HTTPConnection("127.0.0.1",self.port,timeout=self.timeout)
         deadline=time.monotonic()+self.timeout
         try:

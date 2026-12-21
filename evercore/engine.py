@@ -406,6 +406,22 @@ class World:
         if not self.adventure: raise ValueError("Living Adventures is not enabled")
         return self.adventure.action(self,command)
 
+    def story_arcs(self,limit=10,town=None):
+        from .narrative import story_arcs
+        return story_arcs(self,limit,town)
+
+    def rumors(self,town=None,limit=12):
+        from .narrative import rumors
+        return rumors(self,town,limit)
+
+    def dialogue(self,actor,topic="auto",question=""):
+        from .narrative import dialogue_context,render
+        return render(dialogue_context(self,actor,topic,question))
+
+    def narrate_arc(self,arc):
+        from .narrative import arc_context,render
+        return render(arc_context(self,arc))
+
     def snapshot(self):
         data = {"schema": 6 if self.adventure else 5 if self.society else 4 if self.geo else 3 if self.routes else SCHEMA, "scenario": self.scenario.to_dict(), "seed": self.seed, "day": self.day,
             "rng": self._rng.getstate(), "agents": [asdict(a) for a in self.agents.values()],
