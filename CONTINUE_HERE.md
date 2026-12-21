@@ -7,9 +7,9 @@ This candidate advances multiple phases: metric/outcome objectives, shared profe
 ## Remaining gates
 - Full arbitrary NPC professions and dynamic political membership/diplomacy remain beyond the bounded recipe and aid implementation.
 - Terminal outcome is latched but doesn't stop simulation; stop policy remains future work.
-- Run graphical Studio browser smoke plus responsive/keyboard checks; run actual Ollama inference.
+- Chromium editor smoke passed on Ubuntu 24.04; responsive/keyboard checks and actual Ollama inference remain.
 - Compile Unity/Unreal adapters, execute live engine acceptance in their real target versions and verify redirects.
-- Collect representative systems-enabled benchmarks and validate legacy v0.9 journal replay. Do not infer performance improvement from single trials.
+- Systems-enabled CI benchmark completed with exact digest; dedicated actual v0.9 journal replay gate added. Collect broader benchmark results. Do not infer performance improvement from single trials.
 - Implement an independently secured production gateway only after an architecture/threat-model review. Local host hardening is not production hosting.
 - Complete API stability, compatibility, docs, provenance and independent release gates before v1.0.
 

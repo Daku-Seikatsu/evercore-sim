@@ -22,6 +22,20 @@ jobs:
       - run: python -m tools.journal_benchmark --days 20 --agents 200 --systems
       - if: runner.os == 'Linux'
         run: node --check evercore/studio_assets/studio.js
+  legacy-journal:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12"
+      - name: Verify actual v0.9 journal replay
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/evercore-v09" be999c32cc2c8524873b9b3d97827ff6dc66aa37
+          python -m tools.legacy_journal_acceptance "$RUNNER_TEMP/evercore-v09"
   browser:
     runs-on: ubuntu-24.04
     steps:
