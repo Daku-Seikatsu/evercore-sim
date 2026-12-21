@@ -9,3 +9,5 @@
 #narrative-panel .story{margin:8px 0} #narrative-result{margin-top:14px;overflow-wrap:anywhere} #dialogue-question{width:100%;margin-bottom:8px} #narrative-panel .detail-line button{margin-left:8px}
 
 .author-section{margin-top:18px;border-top:1px solid var(--line);padding-top:12px}.author-record{min-width:0;margin:10px 0;padding:12px;border:1px solid var(--line);border-radius:8px}.author-record legend{padding:0 6px}.author-record .form-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}.author-record input,.author-record select{width:100%;min-width:0}.author-record button{margin-top:8px}
+
+@media(max-width:480px){.author-record .form-row{grid-template-columns:minmax(0,1fr)}#scenario-form{min-width:0;max-width:100%}.author-record{min-width:0}#authored-scenario{max-width:100%;width:100%}}

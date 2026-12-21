@@ -35,3 +35,6 @@ Native host binds loopback only, rejects Origin and unexpected Host, requires co
 ### Development candidate hardening
 
 Optional read-only credential, per-role bounded authenticated request budget, duplicate Host/Authorization/Content-Type/Content-Length rejection, no transfer encodings, complete bounded request read and capped JSON response. Scope remains one trusted local world. The reader can observe fictional world state; not a privacy/tenant boundary. Use distinct random credentials and OS file permissions. The default authenticated limit is 120 requests per role per minute, and is not a network DDoS defense. Internet exposure remains prohibited.
+
+### v1 release candidate
+Transport-independent gateway authorization binds a hashed high-entropy token to exactly one configured world; separate storage paths are enforced, observers cannot mutate, and dedicated players can only issue avatar actions. Rate budgets are bounded per principal. This is application logic for an independently trusted server, not a public service or a general authentication provider. No TLS termination, account lifecycle, external deployment, or shared-player authorization is certified. Terminal stop and political commands are validated and journaled; opt-in political events are replay-checked.

@@ -1,16 +1,11 @@
-# Continue here — platform expansion candidate
+# Continue here — v1.0.0rc1 candidate
 
-Baseline main: be999c32cc2c8524873b9b3d97827ff6dc66aa37 (v0.9.0). Draft PR #6 contains the continuation. Earlier objective-extension commit 53a224eba90a7b5ada06672e186dfe4db855f6c1 passed 9/9 cross-platform jobs.
+Previous platform candidate c46dea8 passed all 11 cross-platform/browser/legacy CI gates. Current branch adds optional dynamic faction affiliation and treaties, stable authored job specialties, terminal stop, isolated gateway authorization, stronger browser and Godot acceptance, package candidate and supported API documentation. See docs/QA_PLATFORM_CANDIDATE.md and docs/RELEASE_CANDIDATE.md.
 
-This candidate advances multiple phases: metric/outcome objectives, shared profession recipes, faction reserve/aid laws, visual editor, Unity/Unreal API helpers, host access roles/request limits, benchmark improvements, and regression/acceptance artifacts. Local executor provisioning failed twice. Validate via the available CI and retain the draft until independent gates are satisfied.
+Local tests passed (132), genuine v0.9 replay exact, Godot 4.8 native acceptance passed, 10,000-agent and journal benchmark reports recorded. No runtime dependency added.
 
-## Remaining gates
-- Full arbitrary NPC professions and dynamic political membership/diplomacy remain beyond the bounded recipe and aid implementation.
-- Terminal outcome is latched but doesn't stop simulation; stop policy remains future work.
-- Chromium editor smoke passed on Ubuntu 24.04; responsive/keyboard checks and actual Ollama inference remain.
-- Compile Unity/Unreal adapters, execute live engine acceptance in their real target versions and verify redirects.
-- Systems-enabled CI benchmark completed with exact digest; dedicated actual v0.9 journal replay gate added. Collect broader benchmark results. Do not infer performance improvement from single trials.
-- Implement an independently secured production gateway only after an architecture/threat-model review. Local host hardening is not production hosting.
-- Complete API stability, compatibility, docs, provenance and independent release gates before v1.0.
-
-Exact next action: inspect CI on the current candidate, remediate failures, then carry out browser/engine acceptance and broader benchmark and security review. Do not overwrite main or mark production-ready.
+Remaining mandatory gates:
+1. Inspect current candidate CI and remediate any failure (including expanded responsive/keyboard/escaping browser smoke).
+2. Independently compile Unity and Unreal reference adapters in actual named engines and execute live contract checklist. Actual Ollama inference requires a local model.
+3. Public hosting only after separate TLS/identity/operational architecture, threat model, external review, recovery and abuse tests. Gateway is a reference authorization boundary, not a production service.
+4. Complete support/API compatibility review, accessibility and external integration acceptance. Keep rc1 draft; do not mark final v1.0 or production deployment until verified.

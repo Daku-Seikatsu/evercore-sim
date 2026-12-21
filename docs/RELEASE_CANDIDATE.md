@@ -1,0 +1,20 @@
+# Evercore 1.0.0rc1 — scope and release gate
+
+## Candidate contract
+
+The supported local boundary is the Python public exports, scenario JSON and schema 1–8 read compatibility, version-1 JSONL observations/allowlisted commands, and the authenticated loopback host version-1 API. The core is deterministic for the same supported feature flags, seed, Python behavior and command sequence. New additive fields must not change historical default snapshot representations. Breaking transport contracts require a new API version. Back up before migration; never mutate a source checkpoint during migration. Historical save replay is tested, not a guarantee for arbitrary corrupted or untrusted DBs. The release candidate is subject to final review.
+
+The reference server-side `evercore.gateway.Gateway` accepts a configured binding of SHA-256 token digest to one world and observer/player role. It does not accept database paths from players, prevents world crossing and prohibits privileged operations; player actions are limited to the dedicated world's avatar. It is transport independent and does not provide public HTTP/TLS, identity provisioning, multi-avatar shared worlds, or operational hardening. Use randomly generated tokens, distinct world files and trusted server-side bindings; do not treat SHA-256 as a password hash. A separate authenticated TLS gateway, secret rotation, process isolation, abuse monitoring, external review and recovery drills are required before public exposure.
+
+## Compatibility and operations
+- Support target: Python 3.11–3.13 on Linux, Windows and macOS, with standard-library-only runtime. Test before upgrading interpreter or SQLite.
+- Godot 4 native adapter tested on 4.8; Unity and Unreal are source references until compilation and runtime acceptance on named versions.
+- No engine binaries, model weights, credentials or generated databases are bundled.
+- Report defects using the repo issue templates with minimal original scenario, seed and commands; do not share secrets or private data. Security findings via SECURITY.md.
+- Release candidate builds may change before final. Do not tag final v1.0 or publish production compatibility absent evidence.
+
+## Acceptance matrix
+- Core regressions, legacy journal replay, save/backup and stale revision: automated gates.
+- Browser generation, visual editing, validation, responsive overflow, basic keyboard interaction and text escaping: CI smoke gate; broader accessibility review still needed.
+- Unity/Unreal compilation and actual local Ollama inference: external environment required.
+- Public production gateway/operational review: NOT approved. Reference authorization is not production multiplayer.

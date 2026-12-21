@@ -58,8 +58,10 @@ class Studio:
         if days*self.world.scenario.max_population>200_000: raise ValueError("Tick work budget exceeded")
         # Roll back in-memory state if persistence fails: reload last committed snapshot.
         try:
+            previous=self.world.day
             self.world.advance(days)
-            self.revision=self.store.save(self.world,self.revision)
+            if self.world.day!=previous:self.revision=self.store.save(self.world,self.revision)
+            if self.world.systems and self.world.systems.stopped(self.world):self.speed=0
         except Exception:
             self.speed=0
             self.world,self.revision,_=self.store.load()

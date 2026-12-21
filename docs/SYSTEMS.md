@@ -49,3 +49,11 @@ Python `World.get_systems()` returns detached definitions/state. `World.transfer
 ```
 
 In Studio, open Advanced scenario editor, then Open visual editor to edit settlements, resources, recipes, factions and objectives with labeled fields. The underlying JSON remains visible and editable; validate it before creating a fresh world. Removing referenced entities requires fixing their references, and validation rejects inconsistent scenarios. No live editing of an existing save.
+
+## Optional v1.0 candidate policies
+
+Set `systems.specialties: true` to assign each living adult a stable authored recipe key based on resident ID and base role. Workers still act through the five built-in behavioral roles; a role may have any of the bounded authored job labels, and specialty workers contribute only to their assigned recipe. The agent detail and page API report the specialty. Arbitrary executable NPC behavior is intentionally unsupported.
+
+Set `systems.politics: true` (requires factions) to enable changing settlement affiliation. Seats cannot defect. Every 30 days, a non-seat lacking reserves may choose an alternative faction offering applicable surplus aid; decisions are deterministic and bounded. A trusted operator may issue `political_action` with command `{"op":"affiliate","town":2,"faction":"south"}` (empty faction means independent) or `{"op":"treaty","left":"north","right":"south","active":true}`. Treaties permit periodic reciprocal aid between compatible seats, conserving stocks. The membership and treaty state is reconstructed against transition events on restore; previous transitions and treaty aid have causal references. No warfare, unrestricted government scripting, or player-level political authority is promised.
+
+Set `systems.stop_on_outcome: true` to stop at the end of the first terminal day. World.advance stops without moving further; persisted host commands after terminal state reject further advancement or mutation. Studio pauses. Existing worlds default to continued simulation and retain their prior canonical digests. All three flags are opt-in and editable via the visual scenario form or JSON.

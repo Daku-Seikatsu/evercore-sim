@@ -104,7 +104,8 @@ def launch(path,port=8766,seconds_per_day=0,backup_dir=None,backup_every=300,che
                 try:
                     now=time.monotonic()
                     if seconds_per_day and now>=tick:
-                        with host.lock:host.mutate(host.revision,{"op":"advance","days":1})
+                        with host.lock:
+                            if not host.world.systems or not host.world.systems.stopped(host.world):host.mutate(host.revision,{"op":"advance","days":1})
                         tick=now+seconds_per_day
                     if backup_dir and now>=backup:
                         from pathlib import Path

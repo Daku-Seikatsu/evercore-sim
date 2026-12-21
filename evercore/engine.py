@@ -321,6 +321,7 @@ class World:
         if self.day+days > MAX_DAY:
             raise ValueError("maximum world day exceeded")
         for _ in range(days):
+            if self.systems and self.systems.stopped(self):break
             self.day += 1
             pop = self._residents()
             for t in self.towns.values():
@@ -345,6 +346,7 @@ class World:
 
     def transfer_food(self, source, target, amount):
         """Trusted host intervention; conserves food and records a factual event."""
+        if self.systems and self.systems.stopped(self):raise ValueError("Scenario ended")
         integer(source, 1, len(self.towns), "source")
         integer(target, 1, len(self.towns), "target")
         integer(amount, 1, 10_000, "amount")
@@ -398,7 +400,10 @@ class World:
 
     def get_agent(self, id):
         from .observations import agent
-        return agent(self,id)
+        result=agent(self,id)
+        if self.systems and self.scenario.systems.specialties:
+            result["specialty"]=self.systems.specialty(self.agents[id])
+        return result
 
     def get_quest(self, id):
         from .observations import quest
@@ -415,6 +420,7 @@ class World:
         return self.adventure.view(self) if self.adventure else {"enabled":False}
 
     def adventure_action(self,command):
+        if self.systems and self.systems.stopped(self):raise ValueError("Scenario ended")
         if not self.adventure: raise ValueError("Living Adventures is not enabled")
         return self.adventure.action(self,command)
 
@@ -437,8 +443,14 @@ class World:
     def get_systems(self):
         return self.systems.view(self) if self.systems else {"enabled":False}
 
+    def political_action(self,command):
+        if not self.systems or not self.systems.politics:raise ValueError("Politics disabled")
+        if self.systems.stopped(self):raise ValueError("Scenario ended")
+        return self.systems.politics.action(self,command)
+
     def transfer_resource(self,source,target,resource,amount):
         if not self.systems:raise ValueError("Custom systems disabled")
+        if self.systems.stopped(self):raise ValueError("Scenario ended")
         return self.systems.transfer(self,source,target,resource,amount)
 
     def snapshot(self):

@@ -9,3 +9,11 @@ Core implementation commit c0db644abebac8296ea2b2c198635c2bcb24e8ac:
 - Added real baseline checkpoint/journal replay workflow. Verify its actual run and current commit's CI instead of treating the test script itself as evidence.
 
 Release recommendation: retain draft until mandatory release gates are met. No production deployment.
+
+## v1.0.0rc1 local follow-up
+- Previous GitHub platform candidate (c46dea8): all 11 workflow jobs passed, including Chromium and genuine v0.9 journal replay.
+- Local Python 3.12.16: 132 tests passed; genuine local v0.9 journal and future replay matched exact digest `28318356581bee00f0cf2a0f4ce6b89fb2583520d4ede614922360630fd4e6d5`.
+- Godot 4.8 headless native host: query/advance, stale revision, reader query and denied reader command, persistence and exact recovery passed.
+- 10,000 initial agents, 365 days, default systems: 1.6822 s; snapshot verified.
+- 1,000 initial agents, 60 systems-enabled daily commits: snapshot 0.5174 s, 458,752 bytes, load 0.0103 s; journal 0.5592 s, 450,560 bytes, load 0.2512 s. Both digest `52b846d073cb44c61fe4d13ebc9109a35facb6bcc3f32c23ba4d4442e0bb753e`. One run, no universal speed claim.
+- Local Chromium executable absent; new responsive/keyboard/validation/XSS smoke routed to compatible CI browser runner. Unity, Unreal and Ollama unavailable. No public deployment performed.

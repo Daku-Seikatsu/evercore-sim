@@ -23,3 +23,5 @@
 - v0.8.1 original generic scenario profiles and data-only incident engine. No proprietary fictional names, story text, game levels or assets are included in these profiles. User prompts are not embedded in shipped tests; the regression uses an original thematic example.
 
 - v0.9 custom systems, journal host, Python/Godot clients and Unity/Unreal reference source are original implementations against the respective public engine APIs. No engine binaries, existing game assets, credentials or proprietary plugins are bundled.
+
+- v1.0.0rc1 political affiliation, treaty assistance, specialty assignments, terminal policy and gateway authorization are original bounded data-only Python implementations. Test tools use independently installed Godot and test-only Playwright; these are not shipped runtime dependencies. No proprietary engine binaries, assets or model weights are bundled.

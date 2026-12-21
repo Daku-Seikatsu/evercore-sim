@@ -1,11 +1,15 @@
 # EVERCORE
 
-[![Tests](https://github.com/Daku-Seikatsu/evercore-sim/actions/workflows/test.yml/badge.svg)](https://github.com/Daku-Seikatsu/evercore-sim/actions/workflows/test.yml) · **v0.9.0 preview** · Apache-2.0
+[![Tests](https://github.com/Daku-Seikatsu/evercore-sim/actions/workflows/test.yml/badge.svg)](https://github.com/Daku-Seikatsu/evercore-sim/actions/workflows/test.yml) · **v1.0.0rc1 candidate** · Apache-2.0
 **Describe a world. Let it live.**
 
 Evercore is an early, open-source, headless simulation toolkit for games and interactive fiction. Its residents pursue needs, settlements experience shortages and raids, agents take on quests, and the resulting history is recorded as a causal graph. Prompt-to-World uses a local language model to turn your description into a validated scenario. The simulation then runs independently, without any AI calls, API key, or runtime dependency beyond Python.
 
-> **v0.9.0 — experimental preview.** This is not a finished RPG, a rendering engine, or a production multiplayer server. API and save schema may change before v1.
+> **v1.0.0rc1 — release candidate, not a final release.** This is not a finished RPG, a rendering engine, or a production multiplayer server. API and save schema may change before v1.
+
+## v1.0 release candidate
+
+This candidate adds opt-in dynamic faction affiliation, peaceful treaties, stable authored job specialties, terminal stopping, and a transport-independent world authorization boundary. The engine remains headless/local-first. Unity and Unreal reference source, external model inference, and public deployment remain unaccepted. See [release criteria](docs/RELEASE_CANDIDATE.md).
 
 ## v0.9 — platform preview
 
