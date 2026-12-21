@@ -38,7 +38,8 @@ def quests(world,after=0,limit=50,town=None,status=None,kind=None):
     town=_town(world,town)
     if status is not None and status not in ("open","accepted",*TERMINAL):
         raise ValueError("unknown quest status")
-    if kind is not None and kind not in KINDS:
+    from .challenges import definitions
+    if kind is not None and kind not in (*KINDS,*definitions(world.scenario)):
         raise ValueError("unknown quest kind")
     return _page(world.quests,after,limit,lambda q:(town is None or q.town==town)
         and (status is None or q.status==status) and (kind is None or q.kind==kind))

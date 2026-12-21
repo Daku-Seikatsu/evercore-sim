@@ -7,6 +7,7 @@ MAX_INPUT = 128_000
 MAX_AGENTS = 10_000
 ROLES = ("farmer", "merchant", "guard", "adventurer", "artisan")
 from .rules import RulePack, integer, label
+from .challenges import Challenge,MAX_CHALLENGES,SECTORS
 
 @dataclass(frozen=True, slots=True)
 class TownSpec:
@@ -15,6 +16,7 @@ class TownSpec:
     fertility: int = 100
     treasury: int = 1500
     food_days: int = 6
+    sector: str = ""
 
 @dataclass(frozen=True, slots=True)
 class Scenario:
@@ -29,7 +31,10 @@ class Scenario:
     spatial_enabled: bool = False
     society_enabled: bool = False
     adventure_enabled: bool = False
+    challenges: tuple[Challenge,...] = ()
     def __post_init__(self):
+        if not isinstance(self.challenges,tuple) or len(self.challenges)>MAX_CHALLENGES or any(type(c) is not Challenge for c in self.challenges) or len({c.key for c in self.challenges})!=len(self.challenges):
+            raise ValueError("Invalid or duplicate scenario challenges")
         if type(self.adventure_enabled) is not bool or (self.adventure_enabled and not self.spatial_enabled):
             raise ValueError("Living Adventures requires Living Geography")
         if type(self.trade_enabled) is not bool or type(self.spatial_enabled) is not bool or type(self.society_enabled) is not bool:
@@ -45,6 +50,8 @@ class Scenario:
             raise ValueError("settlement names must be unique")
         for town in self.towns:
             label(town.name, "settlement name")
+            if town.sector not in ("",*SECTORS): raise ValueError("Invalid settlement sector")
+            if town.sector and not self.challenges: raise ValueError("Settlement sector requires scenario challenges")
             integer(town.population, 5, MAX_AGENTS, "population")
             integer(town.fertility, 45, 200, "fertility")
             integer(town.treasury, 0, 1_000_000, "treasury")
@@ -55,6 +62,9 @@ class Scenario:
         integer(self.days_per_year, 30, 365, "days_per_year")
     def to_dict(self):
         data=asdict(self)
+        if not self.challenges: data.pop('challenges')
+        for town in data['towns']:
+            if not town['sector']: town.pop('sector')
         if not self.adventure_enabled: data.pop('adventure_enabled')
         if not self.society_enabled: data.pop('society_enabled')
         if not self.spatial_enabled: data.pop('spatial_enabled')
@@ -64,8 +74,11 @@ class Scenario:
     def from_dict(cls, raw):
         if not isinstance(raw, dict) or not isinstance(raw.get("towns"), (list, tuple)):
             raise ValueError("scenario requires a towns array")
+        challenges=raw.get("challenges",[])
+        if not isinstance(challenges,(list,tuple)) or len(challenges)>MAX_CHALLENGES: raise ValueError("Invalid scenario challenges")
         try:
             return cls(**{**raw, "towns": tuple(TownSpec(**t) for t in raw["towns"]),
+                          "challenges": tuple(Challenge(**c) for c in challenges),
                           "rules": RulePack.from_dict(raw.get("rules",{}))})
         except (TypeError, KeyError) as exc:
             raise ValueError("invalid scenario fields") from exc

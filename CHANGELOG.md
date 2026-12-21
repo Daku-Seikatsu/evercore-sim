@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.1 — Scenario relevance
+
+- Data-only custom incident templates with schedule/condition triggers, targeted stat effects, funded quests, bounded approaches and causal outcome checks.
+- Original offline dystopian, space, outbreak, campus, competition and urban profiles; optional structured local model authoring.
+- Dystopian sector differentiation, asymmetric starting treasuries, competition-themed incidents; no recreation of an existing fictional setting.
+- Unrelated default climate threats/quests disabled for custom prompts unless requested; inspect active mechanics in Studio.
+- New custom worlds use schema 7; older worlds preserve their exact representation and behavior.
+
 ## 0.8.0 — Living Narratives preview
 
 - Read-only quest arcs grouped by a shared initiating event, causal links between arcs, and recorded branching outcomes.

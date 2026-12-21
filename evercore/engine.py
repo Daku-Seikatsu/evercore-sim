@@ -7,6 +7,7 @@ import random
 from .model import Agent, Town, Quest, Event
 from .scenario import Scenario, integer, ROLES
 from .rules import MAX_FOOD
+from .challenges import definitions,scheduled,resolve
 
 SCHEMA = 2
 MAX_DAY = 365_000
@@ -49,6 +50,8 @@ class World:
                 # At least one capable NPC per settlement; more farmers than other roles.
                 role = ("farmer", "farmer", "farmer", "adventurer", "merchant",
                         "guard", "artisan")[n % 7]
+                if spec.sector in ("mining","manufacturing","technology"): role=("farmer","farmer","artisan","adventurer","merchant","guard","artisan")[n%7]
+                elif spec.sector in ("agriculture","fishing"): role=("farmer","farmer","farmer","farmer","merchant","guard","artisan")[n%7]
                 self._new_agent(i, role, self._rng.randrange(18, 61))
             self._emit("settled", i, summary=f"{spec.name} was founded with {spec.population} residents.")
 
@@ -141,25 +144,26 @@ class World:
 
     def _issue(self, kind, t, cause):
         r = self.scenario.rules.quests
-        if kind not in KINDS:
+        custom=definitions(self.scenario).get(kind)
+        if kind not in KINDS and not custom:
             raise ValueError("unsupported quest kind")
         if (kind=="relief" and not r.relief_enabled) or (kind=="patrol" and not r.patrol_enabled):
             return
         key = (t.id, kind)
         if key in self._active or t.treasury < r.minimum_treasury:
             return
-        reward = min(t.treasury, r.relief_reward if kind == "relief" else r.patrol_reward)
+        reward = min(t.treasury, custom.reward if custom else r.relief_reward if kind == "relief" else r.patrol_reward)
         qid = self._next_quest
         self._next_quest += 1
         t.treasury -= reward  # escrow, never create quest rewards from nothing
         e = self._emit("quest_opened", t.id, causes=(cause,), quest=qid,
-            summary=f"{t.name} offers {reward} gold for {'food relief' if kind == 'relief' else 'a road patrol'}.")
+            summary=f"{t.name} offers {reward} gold for {custom.title if custom else 'food relief' if kind == 'relief' else 'a road patrol'}.")
         self.quests[qid] = Quest(qid, kind, t.id, cause, reward, self.day, self.day+r.deadline_days, e)
         self._active[key] = qid
 
     def _detect_needs(self, t, people):
         r = self.scenario.rules.quests
-        low = t.food < max(1, len(people)) * r.shortage_days
+        low = (not self.scenario.challenges or r.relief_enabled) and t.food < max(1, len(people)) * r.shortage_days
         if people and low:
             if not t.shortage_event:
                 causes = (t.weather_event if t.drought else 0, t.threat_event if t.threat else 0)
@@ -197,7 +201,8 @@ class World:
         for qid in sorted(tuple(self._active.values())):
             q = self.quests[qid]
             t = self.towns[q.town]
-            problem = bool(t.shortage_event) if q.kind == "relief" else bool(t.threat)
+            custom=definitions(self.scenario).get(q.kind)
+            problem = self.agents[self.events[q.cause-1].actors[0]].alive if custom else bool(t.shortage_event) if q.kind == "relief" else bool(t.threat)
             if not problem:
                 self._close(q, "cancelled", f"{t.name}'s request was withdrawn; the problem no longer exists.")
                 continue
@@ -209,7 +214,7 @@ class World:
                     continue
                 # Any capable local or visiting adventurer can act without a player.
                 eligible = [a for people in pop.values() for a in people if a.age >= 16
-                    and a.role in ("adventurer", "merchant", "guard") and a.id not in busy and (not self.adventure or a.id not in self.adventure.reserved())
+                    and (custom or a.role in ("adventurer", "merchant", "guard")) and a.id not in busy and (not self.adventure or a.id not in self.adventure.reserved())
                     and a.health >= r.assignment_health and a.energy >= r.assignment_energy]
                 if not eligible:
                     continue
@@ -219,7 +224,7 @@ class World:
                         continue
                     donor = max(donors, key=lambda d: (d.food-r.donor_offer_days*len(pop[d.id]), -d.id))
                     q.donor = donor.id
-                a = max(eligible, key=lambda a: (a.courage + a.skill + a.reputation + a.energy//2
+                a = max(eligible, key=lambda a: (((a.skill*2 if custom.approach=="skill" else a.courage*2 if custom.approach=="courage" else a.reputation*2+a.skill) if custom else a.courage + a.skill + a.reputation) + a.energy//2
                     - (0 if a.town == t.id else r.distance_penalty) + (self.society.quest_bonus(self,a,q) if self.society else 0), -a.id))
                 q.agent, q.status, q.due = a.id, "accepted", self.day+r.duration_days
                 busy.add(a.id)
@@ -231,6 +236,8 @@ class World:
             a = self.agents[q.agent]
             if not a.alive or a.health < r.completion_health:
                 self._close(q, "failed", f"{a.name} could not finish the request.")
+            elif custom:
+                resolve(self,q,custom,a)
             elif q.kind == "relief":
                 arrival=self._emit("quest_arrived",t.id,(a.id,),(q.accepted,),f"{a.name} reached {t.name} via the donor settlement.",q.id) if self.geo else 0
                 donor = self.towns[q.donor]
@@ -322,6 +329,7 @@ class World:
             for t in self.towns.values():
                 self._work_and_feed(t, pop[t.id], busy)
                 self._detect_needs(t, pop[t.id])
+                if self.scenario.challenges: scheduled(self,t,pop[t.id])
             if self.adventure: self.adventure.tick(self)
             if self.geo: self.geo.tick(self,pop)
             if self.routes:
@@ -349,10 +357,11 @@ class World:
 
     def summary(self):
         pop = self._residents()
-        return {"schema": 6 if self.adventure else 5 if self.society else 4 if self.geo else 3 if self.routes else SCHEMA, "rules": self.scenario.rules.name, "world": self.scenario.name, "seed": self.seed, "day": self.day,
+        return {"schema": 7 if self.scenario.challenges else 6 if self.adventure else 5 if self.society else 4 if self.geo else 3 if self.routes else SCHEMA, "rules": self.scenario.rules.name, "world": self.scenario.name, "seed": self.seed, "day": self.day,
+            **({"challenge_templates":[asdict(c) for c in self.scenario.challenges]} if self.scenario.challenges else {}),
             "population": sum(map(len, pop.values())), "historical_agents": len(self.agents),
             "events": len(self.events), "quests": dict(Counter(q.status for q in self.quests.values())),
-            "towns": [{**asdict(t), "population": len(pop[t.id])} for t in self.towns.values()]}
+            "towns": [{**asdict(t), **({"sector":self.scenario.towns[t.id-1].sector} if self.scenario.towns[t.id-1].sector else {}), "population": len(pop[t.id])} for t in self.towns.values()]}
 
     def explain(self, event_id, limit=100):
         integer(event_id, 1, len(self.events), "event ID")
@@ -423,7 +432,7 @@ class World:
         return render(arc_context(self,arc))
 
     def snapshot(self):
-        data = {"schema": 6 if self.adventure else 5 if self.society else 4 if self.geo else 3 if self.routes else SCHEMA, "scenario": self.scenario.to_dict(), "seed": self.seed, "day": self.day,
+        data = {"schema": 7 if self.scenario.challenges else 6 if self.adventure else 5 if self.society else 4 if self.geo else 3 if self.routes else SCHEMA, "scenario": self.scenario.to_dict(), "seed": self.seed, "day": self.day,
             "rng": self._rng.getstate(), "agents": [asdict(a) for a in self.agents.values()],
             "towns": [asdict(t) for t in self.towns.values()],
             "quests": [asdict(q) for q in self.quests.values()], "events": [asdict(e) for e in self.events]}

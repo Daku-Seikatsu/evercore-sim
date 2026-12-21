@@ -4,6 +4,7 @@ from .engine import SCHEMA, MAX_DAY, MAX_EVENTS, MAX_RECORDS, KINDS, TERMINAL
 from .model import Agent, Town, Quest, Event
 from .scenario import Scenario, integer, label, ROLES
 from .rules import MAX_FOOD
+from .challenges import definitions
 
 def _record(cls, raw):
     if not isinstance(raw, dict) or set(raw) != {f.name for f in fields(cls)}:
@@ -21,13 +22,13 @@ def _ref(value, obj, name, zero=False):
     return value
 
 def restore_world(cls, data):
-    if not isinstance(data, dict) or type(data.get("schema")) is not int or data["schema"] not in (1,SCHEMA,3,4,5,6):
+    if not isinstance(data, dict) or type(data.get("schema")) is not int or data["schema"] not in (1,SCHEMA,3,4,5,6,7):
         raise ValueError("unsupported snapshot schema")
     expected={"schema","scenario","seed","day","rng","agents","towns","quests","events"}
-    if data["schema"] == 3 or (data["schema"] in (4,5,6) and "routes" in data): expected.add("routes")
-    if data["schema"] == 4 or (data["schema"] in (5,6) and "geography" in data): expected.add("geography")
-    if data["schema"] == 5 or (data["schema"]==6 and "society" in data): expected.add("society")
-    if data["schema"] == 6: expected.add("adventure")
+    if data["schema"] == 3 or (data["schema"] in (4,5,6,7) and "routes" in data): expected.add("routes")
+    if data["schema"] == 4 or (data["schema"] in (5,6,7) and "geography" in data): expected.add("geography")
+    if data["schema"] == 5 or (data["schema"] in (6,7) and "society" in data): expected.add("society")
+    if data["schema"] == 6 or (data["schema"]==7 and "adventure" in data): expected.add("adventure")
     if set(data) != expected:
         raise ValueError("unsupported snapshot schema")
     # Schema 1 used implicit balanced settings. Do not rewrite the caller's data.
@@ -40,7 +41,7 @@ def restore_world(cls, data):
         raise ValueError("schema 2 requires an embedded rule pack")
     w = cls.__new__(cls)
     w.scenario = Scenario.from_dict(scenario)
-    if w.scenario.trade_enabled != ("routes" in data) or w.scenario.spatial_enabled != ("geography" in data) or w.scenario.society_enabled != ("society" in data) or w.scenario.adventure_enabled != (data["schema"] == 6):
+    if w.scenario.trade_enabled != ("routes" in data) or w.scenario.spatial_enabled != ("geography" in data) or w.scenario.society_enabled != ("society" in data) or w.scenario.adventure_enabled != ("adventure" in data) or bool(w.scenario.challenges) != (data["schema"]==7):
         raise ValueError("feature schema mismatch")
     rules = w.scenario.rules
     w.seed = integer(data["seed"], 0, 2**63-1, "seed")
@@ -123,14 +124,15 @@ def restore_world(cls, data):
         if (t.drought and not t.weather_event) or (t.threat and not t.threat_event):
             raise ValueError("missing town cause")
     assigned = set()
+    custom=definitions(w.scenario)
     for i, raw in enumerate(_sequence(data["quests"], MAX_EVENTS, "quests"), 1):
         q = _record(Quest, raw)
-        if type(q.id) is not int or q.id != i or q.kind not in KINDS or q.status not in ("open","accepted",*TERMINAL):
+        if type(q.id) is not int or q.id != i or q.kind not in (*KINDS,*custom) or q.status not in ("open","accepted",*TERMINAL):
             raise ValueError("invalid quest")
         _ref(q.town, w.towns, "quest town")
         _ref(q.agent, w.agents, "quest agent", True)
         _ref(q.donor, w.towns, "quest donor", True)
-        integer(q.reward, 1, rules.quests.relief_reward if q.kind=="relief" else rules.quests.patrol_reward, "reward")
+        integer(q.reward, 1, custom[q.kind].reward if q.kind in custom else rules.quests.relief_reward if q.kind=="relief" else rules.quests.patrol_reward, "reward")
         integer(q.created, 0, w.day, "created")
         integer(q.deadline, q.created+rules.quests.deadline_days, q.created+rules.quests.deadline_days, "deadline")
         integer(q.due, 0, q.deadline+rules.quests.duration_days, "due")
@@ -140,8 +142,10 @@ def restore_world(cls, data):
             raise ValueError("invalid quest origin")
         origin = w.events[q.cause-1]
         opened = w.events[q.opening-1]
-        if origin.kind != ("food_shortage" if q.kind=="relief" else "road_raid") or origin.town != q.town or opened.town != q.town or opened.day != q.created:
+        if origin.kind != (custom[q.kind].origin if q.kind in custom else "food_shortage" if q.kind=="relief" else "road_raid") or origin.town != q.town or opened.town != q.town or opened.day != q.created:
             raise ValueError("quest cause or opening mismatch")
+        if q.kind in custom and (len(origin.actors)!=1 or origin.day!=q.created or w.agents[origin.actors[0]].town!=q.town or (custom[q.kind].sector!="any" and custom[q.kind].sector!=w.scenario.towns[q.town-1].sector)):
+            raise ValueError("invalid custom incident linkage")
         if q.donor and (q.kind!="relief" or q.donor==q.town):
             raise ValueError("invalid relief donor")
         if q.accepted and (q.accepted <= q.opening or w.events[q.accepted-1].kind != "quest_accepted" or w.events[q.accepted-1].quest != i or w.events[q.accepted-1].actors != (q.agent,)):

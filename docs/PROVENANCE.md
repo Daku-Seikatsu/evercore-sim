@@ -19,3 +19,5 @@
 - v0.7 original adventure state and Godot reference client use standard Python/GDScript and Godot's built-in controls and HTTPRequest; no copied or bundled external game assets. Godot is an independently installed development tool (not included in the Python package).
 
 - v0.8 original read-only narrative projections and structured selection renderer use the existing Ollama transport, Python standard library and Studio DOM controls. No external narrative text, characters or assets are bundled. Model weights remain independently installed and licensed by the user.
+
+- v0.8.1 original generic scenario profiles and data-only incident engine. No proprietary fictional names, story text, game levels or assets are included in these profiles. User prompts are not embedded in shipped tests; the regression uses an original thematic example.

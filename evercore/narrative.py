@@ -80,7 +80,7 @@ def dialogue_context(w,actor,topic="auto",question=""):
     else:
         facts.append(_fact(f"{t.name} has {t.food} food in reserve; road threat level {t.threat}."))
         for e in reversed(w.events[-MAX_SCAN:]):
-            if e.town==a.town and e.kind in PUBLIC and w.day-e.day<=90:
+            if e.town==a.town and (e.kind in PUBLIC or e.kind.startswith("incident_") or e.kind in ("activity_resolved","activity_setback")) and w.day-e.day<=90:
                 facts.append(_event_fact(e,"local reported history"))
                 if len(facts)>=MAX_FACTS: break
     return {"mode":"dialogue","day":w.day,"actor":a.id,"speaker":a.name,"town":t.id,"topic":topic,
@@ -100,7 +100,7 @@ def story_arcs(w,limit=10,town=None):
     for cause,quests in groups.items():
         event=w.events[cause-1];t=w.towns[event.town]
         quests.sort(key=lambda q:q.id)
-        current=(t.shortage_event==cause if quests[0].kind=="relief" else bool(t.threat and t.threat_event==cause))
+        current=(t.shortage_event==cause if quests[0].kind=="relief" else bool(t.threat and t.threat_event==cause) if quests[0].kind=="patrol" else quests[-1].status in ("open","accepted","failed","expired"))
         status="ongoing" if any(q.status in ("open","accepted") for q in quests) else "unresolved" if current else "closed"
         # Explicit graph edges only: another request origin must actually occur in the causal ancestry.
         parents=set();seen=set();stack=list(event.causes)
@@ -125,7 +125,7 @@ def rumors(w,town=None,limit=12):
     items=[]
     for e in reversed(w.events[-MAX_SCAN:]):
         if w.day-e.day>90: break
-        if e.kind in PUBLIC and (town is None or e.town==town):
+        if (e.kind in PUBLIC or e.kind.startswith("incident_") or e.kind in ("activity_resolved","activity_setback")) and (town is None or e.town==town):
             items.append({"event":e.id,"day":e.day,"town":e.town,"text":e.summary,"scope":"public historical report"})
             if len(items)==limit: break
     return {"day":w.day,"reports":items,"window_days":90,"event_scan_limit":MAX_SCAN}
