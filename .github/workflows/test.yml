@@ -22,6 +22,8 @@ jobs:
       - run: python -m tools.journal_benchmark --days 20 --agents 200 --systems
       - if: runner.os == 'Linux'
         run: node --check evercore/studio_assets/studio.js
+      - if: runner.os == 'Linux' && matrix.python == '3.12'
+        run: python -m tools.gateway_tls_acceptance
   legacy-journal:
     runs-on: ubuntu-24.04
     steps:

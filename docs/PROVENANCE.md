@@ -25,3 +25,5 @@
 - v0.9 custom systems, journal host, Python/Godot clients and Unity/Unreal reference source are original implementations against the respective public engine APIs. No engine binaries, existing game assets, credentials or proprietary plugins are bundled.
 
 - v1.0.0rc1 political affiliation, treaty assistance, specialty assignments, terminal policy and gateway authorization are original bounded data-only Python implementations. Test tools use independently installed Godot and test-only Playwright; these are not shipped runtime dependencies. No proprietary engine binaries, assets or model weights are bundled.
+
+- Loopback HTTPS reference and ephemeral-certificate acceptance use Python standard-library TLS/HTTP and the independently installed OpenSSL CLI. No certificate, key, external service, or credential is shipped.

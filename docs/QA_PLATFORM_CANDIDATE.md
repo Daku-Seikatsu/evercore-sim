@@ -17,3 +17,9 @@ Release recommendation: retain draft until mandatory release gates are met. No p
 - 10,000 initial agents, 365 days, default systems: 1.6822 s; snapshot verified.
 - 1,000 initial agents, 60 systems-enabled daily commits: snapshot 0.5174 s, 458,752 bytes, load 0.0103 s; journal 0.5592 s, 450,560 bytes, load 0.2512 s. Both digest `52b846d073cb44c61fe4d13ebc9109a35facb6bcc3f32c23ba4d4442e0bb753e`. One run, no universal speed claim.
 - Local Chromium executable absent; new responsive/keyboard/validation/XSS smoke routed to compatible CI browser runner. Unity, Unreal and Ollama unavailable. No public deployment performed.
+
+### RC1 continuation
+- GitHub commit 87588b0: all 11 jobs passed (9 OS/Python combinations, genuine v0.9 journal and Chromium). Browser smoke covered desktop creation, authored specialty toggle, malformed JSON rejection, mobile-width no horizontal overflow, keyboard focus and inert authored markup.
+- 20 mixed-feature seeds, 120 days each: 20/20 exact restored replays. Godot Studio adventure join/travel/arrival smoke and headless project startup passed.
+- Built the rc1 wheel and installed it into an isolated directory; CLI version verified as 1.0.0rc1.
+- Loopback HTTPS gateway acceptance: generated temporary certificate, client verified certificate, cross-world/observer/admin commands denied, stale revision rejected, Origin denied, request limit enforced, persisted recovery exact. Public deployment remains unapproved.

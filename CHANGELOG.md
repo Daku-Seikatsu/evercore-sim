@@ -89,5 +89,5 @@
 
 ## 1.0.0rc1 (development candidate)
 - Opt-in dynamic faction affiliation and trusted treaty actions, stable custom recipe specialties, causal treaty assistance, and terminal stop policy.
-- Dedicated-world gateway authorization with observer/player isolation and request budgets.
+- Dedicated-world gateway authorization with observer/player isolation and request budgets; optional loopback HTTPS reference with verified-certificate smoke.
 - Expanded regression, Godot host, browser and actual legacy journal acceptance; candidate package/version and documented supported local API boundary. Final production readiness remains gated.
