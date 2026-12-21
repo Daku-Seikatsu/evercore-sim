@@ -11,6 +11,10 @@ Evercore is an early, open-source, headless simulation toolkit for games and int
 
 EVERCORE can now host a persistent simulation for native game clients and author data-driven resources, recipes, factions, levies and objectives. The Studio includes a JSON scenario editor; use `--systems` for the CLI planner and see [Systems authoring](docs/SYSTEMS.md). The original snapshot mode remains supported. For an authenticated, versioned native integration API, use the optional journal host; see [Developer integration](docs/HOST.md). Python and Godot host clients are tested live. Unity and Unreal reference adapters still require engine-side compilation and acceptance.
 
+## Development branch: platform expansion (candidate)
+
+The candidate adds resource/population/treasury/day objectives, a latched scenario outcome, shared-role recipes, faction resource reserves and aid, visual scenario authoring and stronger loopback host permissions. These are bounded preview extensions, not a complete political simulation or hosted multiplayer service. See [integration acceptance](docs/INTEGRATION_ACCEPTANCE.md).
+
 ## Live World Studio — start here
 
 Run the local browser-based studio from the repository (Python 3.11+):

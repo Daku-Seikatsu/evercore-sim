@@ -1,9 +1,11 @@
 # Changelog
 
-## Unreleased — objective authoring extension (candidate)
+## Unreleased — platform expansion (candidate)
 
 - Generalized stock objectives support upper bounds and all-settlement scope, preserving the v0.9 canonical representation for defaults.
-- Added deterministic objective and compatibility regression tests; CI validation required before merge.
+- Population, treasury and elapsed-day objective metrics; first terminal outcome latch; optional faction levy reserves and need-based aid; multiple recipes per base role without double counting workers.
+- Visual scenario form linked to validated JSON; native Unity/Unreal status and advance helpers (uncompiled); optional read-only host token and bounded request budget.
+- Representative systems-enabled journal benchmark and browser smoke script, expanded regression and replay tests. CI validation required before merge.
 
 ## 0.9.0 — Platform preview
 

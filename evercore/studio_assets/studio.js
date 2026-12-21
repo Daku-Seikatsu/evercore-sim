@@ -145,7 +145,7 @@ async function askNarrator(op,fields){
 }
 $("refresh-narrative").onclick=refreshNarratives;
 $("talk-npc").onclick=()=>askNarrator("dialogue",{actor:Number($("speaker-id").value),topic:$("dialogue-topic").value,question:$("dialogue-question").value});
-function render(s){let initial=!state?.world; if(state?.world && s.world && state.revision===s.revision && state.speed===s.speed && state.error===s.error){state=s;if(trackedId)drawMap(s.world,s.trade);return;} state=s;$("connection").textContent=s.generating?"Generating":"Local · saved";$("creator").hidden=!!s.world;$("dashboard").hidden=!s.world;$("generate").disabled=s.generating;$("generation-status").textContent=s.generating?"Planning your world…":s.error;if(!s.world)return;let w=s.world;$("world-title").textContent=w.world;$("clock").textContent="Day "+w.day;$("warning").textContent=s.error;metrics(w);const sp=$("systems-panel"),sd=$("systems-details");sp.hidden=!s.systems?.enabled;clear(sd);if(s.systems?.enabled){for(const [id,stock] of Object.entries(s.systems.stock)){let x=node("div",undefined,"town");x.append(node("strong",w.towns[Number(id)-1].name));for(const [k,v] of Object.entries(stock))x.append(node("small",k.replaceAll("_"," ")+": "+v));sd.append(x)}for(const o of s.systems.definition.objectives)sd.append(node("p",o.title+" · "+(s.systems.completed[o.key]?"achieved":"in progress")))}const mechanics=$("scenario-mechanics"),templates=$("scenario-challenges");mechanics.hidden=!w.challenge_templates?.length;clear(templates);for(const c of w.challenge_templates||[])templates.append(node("div",c.title+" · "+c.trigger.replaceAll("_"," ")+" · every "+c.interval+" days when eligible · "+c.approach+" check · "+c.reward+"g","detail-line"));
+function render(s){let initial=!state?.world; if(state?.world && s.world && state.revision===s.revision && state.speed===s.speed && state.error===s.error){state=s;if(trackedId)drawMap(s.world,s.trade);return;} state=s;$("connection").textContent=s.generating?"Generating":"Local · saved";$("creator").hidden=!!s.world;$("dashboard").hidden=!s.world;$("generate").disabled=s.generating;$("generation-status").textContent=s.generating?"Planning your world…":s.error;if(!s.world)return;let w=s.world;$("world-title").textContent=w.world;$("clock").textContent="Day "+w.day;$("warning").textContent=s.error;metrics(w);const sp=$("systems-panel"),sd=$("systems-details");sp.hidden=!s.systems?.enabled;clear(sd);if(s.systems?.enabled){for(const [id,stock] of Object.entries(s.systems.stock)){let x=node("div",undefined,"town");x.append(node("strong",w.towns[Number(id)-1].name));for(const [k,v] of Object.entries(stock))x.append(node("small",k.replaceAll("_"," ")+": "+v));sd.append(x)}for(const o of s.systems.definition.objectives)sd.append(node("p",o.title+" · "+(o.outcome||"milestone")+" · "+(s.systems.completed[o.key]?"achieved":"in progress")));if(s.systems.outcome?.status!=="ongoing"&&s.systems.outcome)sd.append(node("p","Scenario outcome: "+s.systems.outcome.status+" (simulation continues)"))}const mechanics=$("scenario-mechanics"),templates=$("scenario-challenges");mechanics.hidden=!w.challenge_templates?.length;clear(templates);for(const c of w.challenge_templates||[])templates.append(node("div",c.title+" · "+c.trigger.replaceAll("_"," ")+" · every "+c.interval+" days when eligible · "+c.approach+" check · "+c.reward+"g","detail-line"));
  document.querySelectorAll("[data-speed]").forEach(b=>{b.classList.toggle("active",Number(b.dataset.speed)===s.speed);b.setAttribute("aria-pressed",String(Number(b.dataset.speed)===s.speed))});
  drawMap(w,s.trade);renderSociety(s);renderAdventure(s);const events=$("events");clear(events);s.events.forEach(e=>events.append(eventRow(e)));
  const stories=$("stories");clear(stories);if(!s.chronicle.length)stories.append(node("p","Quest stories will appear after quests resolve."));s.chronicle.forEach(c=>{let x=node("div",undefined,"story");x.append(node("h3",c.title));c.events.slice(-3).forEach(e=>x.append(node("p",e.summary)));x.append(button("Trace outcome",()=>explain(c.events.at(-1).id)));stories.append(x)});
@@ -175,6 +175,7 @@ window.addEventListener("resize",()=>{if(state?.world)drawMap(state.world,state.
 async function authoredScenario(op){
  const status=$("scenario-status");try{
   if(op==="scenario_example"){$("authored-scenario").value=JSON.stringify(await api(op),null,2);status.textContent="Example loaded";return}
+  if(!$("scenario-form").hidden&&[...$("scenario-form").querySelectorAll("input,select")].some(el=>!el.reportValidity()))throw Error("Correct invalid editor fields first");
   const scenario=JSON.parse($("authored-scenario").value);
   const data=op==="create_scenario"?{scenario,seed:Number($("seed").value)}:{scenario};
   const result=await api(op,data);
@@ -186,3 +187,76 @@ $("scenario-example").onclick=()=>authoredScenario("scenario_example");
 $("scenario-validate").onclick=()=>authoredScenario("validate_scenario");
 $("scenario-create").onclick=()=>authoredScenario("create_scenario");
 $("export-scenario").onclick=async()=>{try{$("exported-scenario").value=JSON.stringify(await api("scenario"),null,2)}catch(e){problem(e)}};
+
+/* The JSON remains the source of truth; server validation is authoritative.
+   Never interpolate author data into HTML. */
+const authorJSON=$("authored-scenario"), authorForm=$("scenario-form");
+let authorDraft=null;
+const authorFields={
+ towns:{name:"text",population:"number",fertility:"number",treasury:"number",food_days:"number"},
+ resources:{key:"text",title:"text",initial:"number",capacity:"number"},
+ jobs:{key:"text",title:"text",role:["farmer","merchant","guard","adventurer","artisan"],output:"text",rate:"number",input:"text",cost:"number"},
+ factions:{key:"text",title:"text",seat:"number",members:"ids",levy_resource:"text",levy:"number",interval:"number",reserve:"number",aid:"number"},
+ objectives:{key:"text",title:"text",resource:"text",threshold:"number",town:"number",comparison:["at_least","at_most"],metric:["resource","population","treasury","day"],outcome:["milestone","victory","defeat"]}
+};
+const authorLimits={towns:32,resources:12,jobs:12,factions:8,objectives:8};
+function authorDefault(kind,id){
+ const resource=authorDraft.systems?.resources?.[0]?.key||"materials";
+ return {
+  towns:{name:"Settlement "+id,population:20,fertility:100,treasury:1500,food_days:6},
+  resources:{key:"resource_"+id,title:"Resource "+id,initial:50,capacity:10000},
+  jobs:{key:"job_"+id,title:"Recipe "+id,role:"artisan",output:resource,rate:1,input:"",cost:0},
+  factions:{key:"faction_"+id,title:"Faction "+id,seat:1,members:[1],levy_resource:"",levy:0,interval:7,reserve:0,aid:0},
+  objectives:{key:"objective_"+id,title:"Objective "+id,resource,threshold:100,town:0,comparison:"at_least",metric:"resource",outcome:"milestone"}
+ }[kind];
+}
+function syncAuthor(){authorJSON.value=JSON.stringify(authorDraft,null,2);$("scenario-status").textContent="Edited · validate before creation";}
+function authorControl(record,key,type){
+ const label=node("label",key.replaceAll("_"," ")), input=node(Array.isArray(type)?"select":"input");
+ if(Array.isArray(type)){for(const v of type){const opt=node("option",v);opt.value=v;input.append(opt)}}
+ else{input.type=type==="number"?"number":"text";if(type==="number")input.step="1";}
+ input.value=type==="ids"?(record[key]||[]).join(", "):record[key]??(Array.isArray(type)?type[0]:type==="number"?0:"");
+ input.addEventListener("change",()=>{
+  if(type==="number"&&!Number.isSafeInteger(input.valueAsNumber)){input.setCustomValidity("Enter a whole number");input.reportValidity();return;}
+  input.setCustomValidity("");
+  if(type==="ids"){
+   const ids=input.value.split(",").map(v=>v.trim());
+   if(ids.some(v=>!/^\d+$/.test(v)||!Number.isSafeInteger(Number(v)))){input.setCustomValidity("Enter comma-separated settlement IDs");input.reportValidity();return;}
+   record[key]=ids.map(Number);
+  }else record[key]=type==="number"?input.valueAsNumber:input.value;
+  syncAuthor();
+ });
+ label.append(input);return label;
+}
+function renderAuthor(){
+ clear(authorForm);authorForm.hidden=false;
+ const basic=node("div",undefined,"form-row");
+ for(const [key,type] of Object.entries({name:"text",max_population:"number",drought_chance:"number",raid_chance:"number",days_per_year:"number"}))basic.append(authorControl(authorDraft,key,type));
+ authorForm.append(node("h3","World settings"),basic);
+ if(!authorDraft.systems){
+  authorForm.append(button("Enable custom systems",()=>{authorDraft.systems={resources:[authorDefault("resources",1)],jobs:[],factions:[],objectives:[]};syncAuthor();renderAuthor()}));
+ }
+ for(const [kind,fields] of Object.entries(authorFields)){
+  if(kind!=="towns"&&!authorDraft.systems)continue;
+  const owner=kind==="towns"?authorDraft:authorDraft.systems;
+  const records=owner[kind]??(owner[kind]=[]);
+  const section=node("section",undefined,"author-section");section.append(node("h3",kind[0].toUpperCase()+kind.slice(1)));
+  for(const [i,record] of records.entries()){
+   const group=node("fieldset",undefined,"author-record"), legend=node("legend",kind.slice(0,-1)+" "+(i+1)), grid=node("div",undefined,"form-row");
+   group.append(legend,grid);
+   for(const [key,type] of Object.entries(fields))grid.append(authorControl(record,key,type));
+   group.append(button("Remove",()=>{records.splice(i,1);syncAuthor();renderAuthor()}));section.append(group);
+  }
+  const add=button("Add "+kind.slice(0,-1),()=>{let id=records.length+1;while(records.some(r=>r.key===authorDefault(kind,id).key&&r.key!==undefined))id++;records.push(authorDefault(kind,id));syncAuthor();renderAuthor()});
+  add.disabled=records.length>=authorLimits[kind];section.append(add);authorForm.append(section);
+ }
+}
+$("scenario-form-load").onclick=async()=>{
+ try{
+  if(!authorJSON.value.trim())authorJSON.value=JSON.stringify(await api("scenario_example"),null,2);
+  const result=await api("validate_scenario",{scenario:JSON.parse(authorJSON.value)});
+  authorDraft=result.scenario;authorJSON.value=JSON.stringify(authorDraft,null,2);renderAuthor();$("scenario-status").textContent="Visual editor loaded";
+ }catch(e){$("scenario-status").textContent=e.message;authorForm.hidden=true}
+};
+authorJSON.addEventListener("input",()=>{authorDraft=null;authorForm.hidden=true});
+$("scenario-example").addEventListener("click",()=>{authorDraft=null;authorForm.hidden=true});

@@ -45,6 +45,8 @@ class Faction:
     levy_resource:str=""
     levy:int=0
     interval:int=7
+    reserve:int=0
+    aid:int=0
     def __post_init__(self):
         key(self.key);label(self.title,"faction")
         integer(self.seat,1,32,"seat")
@@ -54,6 +56,9 @@ class Faction:
         integer(self.levy,0,500,"levy");integer(self.interval,1,365,"interval")
         if self.levy_resource:key(self.levy_resource)
         if bool(self.levy)!=bool(self.levy_resource):raise ValueError("Levy needs resource and amount")
+        integer(self.reserve,0,1000000,"reserve");integer(self.aid,0,500,"aid")
+        if (self.reserve or self.aid) and not self.levy_resource:raise ValueError("Reserve rules need a levy resource")
+        if self.aid and not self.reserve:raise ValueError("Aid requires a reserve target")
 
 @dataclass(frozen=True,slots=True)
 class Objective:
@@ -63,8 +68,15 @@ class Objective:
     threshold:int
     town:int=0
     comparison:str="at_least"
+    metric:str="resource"
+    outcome:str="milestone"
     def __post_init__(self):
-        key(self.key);label(self.title,"objective");key(self.resource)
+        key(self.key);label(self.title,"objective")
+        if self.metric not in ("resource","population","treasury","day"):raise ValueError("Unknown objective metric")
+        if self.outcome not in ("milestone","victory","defeat"):raise ValueError("Unknown objective outcome")
+        if self.metric=="resource":key(self.resource)
+        elif self.resource!="":raise ValueError("Non-resource objective requires empty resource")
+        if self.metric=="day" and self.town!=0:raise ValueError("Day objective is global only")
         if self.comparison not in ("at_least","at_most"):raise ValueError("Unknown objective comparison")
         integer(self.threshold,0 if self.comparison=="at_most" else 1,32000000,"threshold");integer(self.town,-1,32,"town")
 
@@ -79,8 +91,9 @@ class Systems:
             if not isinstance(records,tuple) or len(records)>limit or any(type(r) is not cls for r in records) or len({r.key for r in records})!=len(records):raise ValueError("Invalid system records")
         if not self.resources:raise ValueError("At least one custom resource")
         keys={r.key for r in self.resources}
-        if any(j.output not in keys or (j.input and j.input not in keys) for j in self.jobs) or any(f.levy_resource and f.levy_resource not in keys for f in self.factions) or any(o.resource not in keys for o in self.objectives):raise ValueError("Unknown resource reference")
-        if len({j.role for j in self.jobs})!=len(self.jobs):raise ValueError("One custom job per base role")
+        if any(j.output not in keys or (j.input and j.input not in keys) for j in self.jobs) or any(f.levy_resource and f.levy_resource not in keys for f in self.factions) or any(o.metric=="resource" and o.resource not in keys for o in self.objectives):raise ValueError("Unknown resource reference")
+        caps={r.key:r.capacity for r in self.resources}
+        if any(f.reserve>caps[f.levy_resource] for f in self.factions if f.levy_resource):raise ValueError("Reserve exceeds resource capacity")
         members=[i for f in self.factions for i in f.members]
         if len(members)!=len(set(members)):raise ValueError("Duplicate faction membership")
     def to_dict(self):
@@ -88,6 +101,11 @@ class Systems:
         # Default fields must not alter v0.9 canonical checkpoints or journal digests.
         for objective in data["objectives"]:
             if objective["comparison"]=="at_least":objective.pop("comparison")
+            if objective["metric"]=="resource":objective.pop("metric")
+            if objective["outcome"]=="milestone":objective.pop("outcome")
+        for faction in data["factions"]:
+            if not faction["reserve"]:faction.pop("reserve")
+            if not faction["aid"]:faction.pop("aid")
         return data
     def validate_towns(self,count):
         if any(i>count for f in self.factions for i in f.members) or any(o.town>count for o in self.objectives):raise ValueError("Unknown systems settlement")
@@ -111,7 +129,13 @@ class SystemState:
     def snapshot(self):
         return {"stock":{str(i):dict(v) for i,v in self.stock.items()},"completed":dict(self.completed)}
     def view(self,w):
-        return {"enabled":True,"definition":w.scenario.systems.to_dict(),**self.snapshot()}
+        result={"enabled":True,"definition":w.scenario.systems.to_dict(),**self.snapshot()}
+        terminal=[(self.completed[o.key],o.key,o.outcome) for o in w.scenario.systems.objectives if o.outcome!="milestone" and o.key in self.completed]
+        if terminal:
+            event,objective,outcome=min(terminal)
+            result["outcome"]={"status":outcome,"objective":objective,"event":event}
+        else:result["outcome"]={"status":"ongoing"}
+        return result
     def transfer(self,w,source,target,resource,amount,kind="system_transfer"):
         integer(source,1,len(w.towns),"source");integer(target,1,len(w.towns),"target");integer(amount,1,1000000,"amount")
         caps={r.key:r.capacity for r in w.scenario.systems.resources}
@@ -123,13 +147,22 @@ class SystemState:
     def tick(self,w,pop,busy):
         spec=w.scenario.systems
         caps={r.key:r.capacity for r in spec.resources}
+        groups={role:[j for j in spec.jobs if j.role==role] for role in BASE_ROLES}
         for tid,people in pop.items():
             counts={r:0 for r in BASE_ROLES}
             for a in people:
                 if a.alive and a.age>=16 and a.id not in busy and a.action.startswith("work:"):counts[a.role]+=1
             stock=self.stock[tid]
+            # Allocate each worker to at most one authored recipe. Rotate the
+            # remainder by day for fairness; execute recipes in authored order.
+            allocation={}
+            for role,jobs in groups.items():
+                if not jobs:continue
+                n=len(jobs);base,extra=divmod(counts[role],n)
+                for index,j in enumerate(jobs):
+                    allocation[j.key]=base+int((index-w.day)%n<extra)
             for j in spec.jobs:
-                units=min(counts[j.role],(caps[j.output]-stock[j.output])//j.rate)
+                units=min(allocation[j.key],(caps[j.output]-stock[j.output])//j.rate)
                 if j.input:units=min(units,stock[j.input]//j.cost);stock[j.input]-=units*j.cost
                 stock[j.output]+=units*j.rate
         for f in spec.factions:
@@ -137,19 +170,28 @@ class SystemState:
                 for source in f.members:
                     if source==f.seat:continue
                     r=f.levy_resource
-                    n=min(f.levy,self.stock[source][r],caps[r]-self.stock[f.seat][r])
+                    n=min(f.levy,max(0,self.stock[source][r]-f.reserve),caps[r]-self.stock[f.seat][r])
                     if n:self.transfer(w,source,f.seat,r,n,"system_levy")
+                if f.aid:
+                    for target in f.members:
+                        if target==f.seat:continue
+                        n=min(f.aid,max(0,f.reserve-self.stock[target][r]),max(0,self.stock[f.seat][r]-f.reserve))
+                        if n:self.transfer(w,f.seat,target,r,n,"system_aid")
         for o in spec.objectives:
             if o.key in self.completed:continue
-            stocks=[s[o.resource] for s in self.stock.values()]
-            if o.town==-1:
-                amount=min(stocks) if o.comparison=="at_least" else max(stocks)
-            elif o.town==0:amount=sum(stocks)
-            else:amount=self.stock[o.town][o.resource]
+            if o.metric=="day":amount=w.day
+            else:
+                if o.metric=="resource":values={tid:stock[o.resource] for tid,stock in self.stock.items()}
+                elif o.metric=="population":values={tid:sum(a.alive for a in people) for tid,people in pop.items()}
+                else:values={tid:t.treasury for tid,t in w.towns.items()}
+                if o.town==-1:amount=min(values.values()) if o.comparison=="at_least" else max(values.values())
+                elif o.town==0:amount=sum(values.values())
+                else:amount=values[o.town]
             achieved=amount>=o.threshold if o.comparison=="at_least" else amount<=o.threshold
             if achieved:
                 scope="; every settlement meets the bound" if o.town==-1 else ""
-                self.completed[o.key]=w._emit("system_objective",max(1,o.town),summary=f"{o.key}: {o.title} achieved ({amount} {o.resource}{scope}).")
+                unit=o.resource if o.metric=="resource" else o.metric
+                self.completed[o.key]=w._emit("system_objective",max(1,o.town),summary=f"{o.key}: {o.title} achieved ({amount} {unit}{scope}).")
     @classmethod
     def restore(cls,w,raw):
         if not isinstance(raw,dict) or set(raw)!={"stock","completed"} or not isinstance(raw["stock"],dict) or not isinstance(raw["completed"],dict):raise ValueError("Invalid system state")
