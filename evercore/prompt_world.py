@@ -313,7 +313,7 @@ class WorldPlan:
     def to_dict(self):
         return {"planner_version":1,"backend":self.backend,"model":self.model,"seed":self.seed,
                 "scenario":self.scenario.to_dict(),"initial_population":sum(t.population for t in self.scenario.towns),
-                "settlement_count":len(self.scenario.towns),"simulated_mechanics":list(MECHANICS),
+                "settlement_count":len(self.scenario.towns),"simulated_mechanics":list(MECHANICS)+(["Settlement factions, bilateral trust and paid food trade"] if self.scenario.trade_enabled else []),
                 "lore":self.lore,"not_simulated":list(self.not_simulated),"warnings":list(self.warnings)}
     def create_world(self,days=0):
         from .engine import World,MAX_ADVANCE

@@ -21,7 +21,11 @@ def _ref(value, obj, name, zero=False):
     return value
 
 def restore_world(cls, data):
-    if not isinstance(data, dict) or set(data) != {"schema","scenario","seed","day","rng","agents","towns","quests","events"} or type(data["schema"]) is not int or data["schema"] not in (1,SCHEMA):
+    if not isinstance(data, dict) or type(data.get("schema")) is not int or data["schema"] not in (1,SCHEMA,3):
+        raise ValueError("unsupported snapshot schema")
+    expected={"schema","scenario","seed","day","rng","agents","towns","quests","events"}
+    if data["schema"] == 3: expected.add("routes")
+    if set(data) != expected:
         raise ValueError("unsupported snapshot schema")
     # Schema 1 used implicit balanced settings. Do not rewrite the caller's data.
     scenario = data["scenario"]
@@ -29,10 +33,12 @@ def restore_world(cls, data):
         raise ValueError("invalid snapshot scenario")
     if data["schema"] == 1 and "rules" in scenario:
         raise ValueError("schema 1 cannot contain rules")
-    if data["schema"] == SCHEMA and "rules" not in scenario:
+    if data["schema"] >= SCHEMA and "rules" not in scenario:
         raise ValueError("schema 2 requires an embedded rule pack")
     w = cls.__new__(cls)
     w.scenario = Scenario.from_dict(scenario)
+    if w.scenario.trade_enabled != (data["schema"] == 3):
+        raise ValueError("trade schema mismatch")
     rules = w.scenario.rules
     w.seed = integer(data["seed"], 0, 2**63-1, "seed")
     w.day = integer(data["day"], 0, MAX_DAY, "day")
@@ -168,6 +174,8 @@ def restore_world(cls, data):
         w.quests[i] = q
     for e in w.events:
         _ref(e.quest, w.quests, "event quest", True)
+    from .trade import restore_routes
+    w.routes = restore_routes(w,data.get("routes",[]))
     # The standard RNG state is data-only, but validate structure before restoring.
     import random
     rng = _sequence(data["rng"], 3, "rng")

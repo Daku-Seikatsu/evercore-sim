@@ -1,0 +1,176 @@
+"""Single-user loopback World Studio. No third-party runtime dependencies."""
+from dataclasses import asdict, replace
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+import json
+import secrets
+import sqlite3
+import threading
+import webbrowser
+
+from .prompt_world import plan_world, DEFAULT_MODEL
+from .scenario import integer
+from .storage import WorldStore, ConflictError
+from .trade import overview
+
+ASSETS=Path(__file__).with_name("studio_assets")
+MAX_BODY=16_384
+SPEEDS=(0,1,5,20)
+class Studio:
+    def __init__(self,path):
+        self.store=WorldStore(path)
+        self.lock=threading.RLock()
+        self.world,self.revision=None,0
+        self.speed=0
+        self.error=""
+        self.plan_info=None
+        self.generating=False
+        if self.store.path.exists():
+            self.world,self.revision,_=self.store.load()
+
+    def state(self):
+        w=self.world
+        return {"world":w.summary() if w else None,"speed":self.speed,"error":self.error,"generating":self.generating,
+                "revision":self.revision,"plan":self.plan_info,"trade":overview(w) if w else None,
+                "events":[asdict(e) for e in reversed(w.events[-60:])] if w else [],
+                "chronicle":w.chronicle(5) if w else []}
+
+    def advance(self,days):
+        if not self.world: raise ValueError("Generate a world first")
+        integer(days,1,20,"days")
+        if days*self.world.scenario.max_population>200_000: raise ValueError("Tick work budget exceeded")
+        # Roll back in-memory state if persistence fails: reload last committed snapshot.
+        try:
+            self.world.advance(days)
+            self.revision=self.store.save(self.world,self.revision)
+        except Exception:
+            self.speed=0
+            self.world,self.revision,_=self.store.load()
+            raise
+
+    def generate(self,req):
+        allowed={"op","prompt","backend","model","seed","trade"}
+        if set(req)-allowed: raise ValueError("Unknown generation field")
+        if type(req.get("trade",True)) is not bool: raise ValueError("trade must be boolean")
+        with self.lock:
+            if self.world or self.generating or self.store.path.exists(): raise ValueError("World already exists; use a new database path")
+            self.generating=True; self.error=""
+        def task():
+            try:
+                plan=plan_world(req.get("prompt"),backend=req.get("backend","offline"),
+                    model=req.get("model",DEFAULT_MODEL),seed=req.get("seed",42))
+                if req.get("trade",True): plan=replace(plan,scenario=replace(plan.scenario,trade_enabled=True))
+                w=plan.create_world()
+                with self.lock:
+                    self.revision=self.store.create(w)
+                    self.world=w
+                    self.plan_info=plan.to_dict()
+            except (ValueError,TypeError,OSError,sqlite3.Error,ConflictError):
+                with self.lock: self.error="World generation failed. Check the description, model installation and destination; or try offline mode."
+            finally:
+                with self.lock: self.generating=False
+        threading.Thread(target=task,daemon=True).start()
+
+    def dispatch(self,req):
+        if not isinstance(req,dict) or not isinstance(req.get("op"),str): raise ValueError("Invalid request")
+        op=req["op"]
+        if op=="generate":
+            self.generate(req)
+            return {"accepted":True}
+        with self.lock:
+            fields={"state":set(),"speed":{"speed"},"step":{"days"},"agents":{"after","town"},"quests":{"after","town"},"agent":{"id"},"quest":{"id"},"explain":{"id"}}
+            if op not in fields or set(req)-({"op"}|fields[op]): raise ValueError("Unknown operation or field")
+            if op=="state": return self.state()
+            if self.world is None: raise ValueError("Generate a world first")
+            if op=="speed":
+                speed=req.get("speed")
+                if type(speed) is not int or speed not in SPEEDS: raise ValueError("Invalid speed")
+                self.speed=speed;self.error=""
+                return self.state()
+            if op=="step":
+                self.speed=0
+                self.advance(req.get("days",1));return self.state()
+            if op in ("agents","quests"):
+                fn=self.world.query_agents if op=="agents" else self.world.query_quests
+                return fn(after=req.get("after",0),town=req.get("town"),limit=50)
+            if op=="agent":
+                a=self.world.get_agent(req.get("id"))
+                return {"agent":a,"memories":[asdict(self.world.events[i-1]) for i in a["memory"]]}
+            if op=="quest":
+                q=self.world.get_quest(req.get("id"))
+                return {"quest":q,"history":self.world.explain(q["outcome"] or q["accepted"] or q["opening"])}
+            return self.world.explain(req.get("id"))
+
+    def tick(self):
+        with self.lock:
+            if self.speed and self.world:
+                try: self.advance(min(self.speed,max(1,200_000//self.world.scenario.max_population)))
+                except (ValueError,OSError,sqlite3.Error,ConflictError):
+                    self.speed=0;self.error="Simulation paused: state limit or save conflict. Restart to load the last saved world."
+
+def make_server(studio,port=8765):
+    integer(port,0,65535,"port")
+    token=secrets.token_urlsafe(32)
+    class Handler(BaseHTTPRequestHandler):
+        def setup(self):
+            super().setup();self.connection.settimeout(5)
+        def log_message(self,*args): pass
+        def valid_host(self):
+            return self.headers.get("Host")==f"127.0.0.1:{self.server.server_port}"
+        def send_data(self,status,data,mime):
+            self.send_response(status)
+            self.send_header("Content-Type",mime)
+            self.send_header("Content-Length",str(len(data)))
+            self.send_header("Cache-Control","no-store")
+            self.send_header("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+            self.send_header("X-Content-Type-Options","nosniff")
+            self.send_header("Referrer-Policy","no-referrer")
+            self.end_headers()
+            self.wfile.write(data)
+        def reply(self,status,data):
+            self.send_data(status,json.dumps(data,ensure_ascii=True).encode(),"application/json")
+        def do_GET(self):
+            if not self.valid_host(): return self.reply(403,{"error":"Invalid host"})
+            files={"/":("index.html","text/html; charset=utf-8"),"/studio.js":("studio.js","text/javascript; charset=utf-8"),"/studio.css":("studio.css","text/css; charset=utf-8")}
+            if self.path not in files: return self.reply(404,{"error":"Not found"})
+            file,mime=files[self.path]
+            data=(ASSETS/file).read_bytes()
+            if file=="index.html": data=data.replace(b"__STUDIO_TOKEN__",token.encode())
+            self.send_data(200,data,mime)
+        def do_POST(self):
+            origin=f"http://127.0.0.1:{self.server.server_port}"
+            provided=self.headers.get("X-Studio-Token","")
+            if not self.valid_host() or self.headers.get("Origin")!=origin or not secrets.compare_digest(provided.encode(),token.encode()):
+                return self.reply(403,{"error":"Invalid origin or token"})
+            if self.path!="/api": return self.reply(404,{"error":"Not found"})
+            if self.headers.get("Content-Type")!="application/json" or self.headers.get("Transfer-Encoding"):
+                return self.reply(415,{"error":"Expected JSON"})
+            try:
+                size=int(self.headers.get("Content-Length","0"))
+                if not 1<=size<=MAX_BODY: return self.reply(413,{"error":"Request too large or empty"})
+                def unique(pairs):
+                    out={}
+                    for k,v in pairs:
+                        if k in out: raise ValueError("Duplicate key")
+                        out[k]=v
+                    return out
+                def invalid(_): raise ValueError("Non-finite number")
+                req=json.loads(self.rfile.read(size),object_pairs_hook=unique,parse_constant=invalid)
+                self.reply(200,studio.dispatch(req))
+            except (ValueError,TypeError,RecursionError,UnicodeError): self.reply(400,{"error":"Invalid request or unavailable operation"})
+            except (OSError,sqlite3.Error,ConflictError): self.reply(409,{"error":"Save conflict or unavailable database"})
+    return HTTPServer(("127.0.0.1",port),Handler)
+
+def launch(path,port=8765):
+    studio=Studio(path)
+    with make_server(studio,port) as server:
+        stop=threading.Event()
+        def loop():
+            while not stop.wait(1): studio.tick()
+        worker=threading.Thread(target=loop,daemon=True);worker.start()
+        url=f"http://127.0.0.1:{server.server_port}"
+        print(f"World Studio: {url} (Ctrl+C to stop)",flush=True)
+        webbrowser.open(url)
+        try: server.serve_forever()
+        except KeyboardInterrupt: pass
+        finally: stop.set();worker.join()

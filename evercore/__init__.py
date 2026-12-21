@@ -6,5 +6,5 @@ from .rules import RulePack, ClimateRules, EconomyRules, AgentRules, QuestRules,
 
 from .prompt_world import WorldPlan, plan_world
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 __all__ = ["WorldPlan", "plan_world", "World", "Scenario", "TownSpec", "WorldStore", "RulePack", "ClimateRules", "EconomyRules", "AgentRules", "QuestRules", "DemographyRules"]

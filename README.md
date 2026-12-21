@@ -1,13 +1,25 @@
 # EVERCORE
 
-[![Tests](https://github.com/Daku-Seikatsu/evercore-sim/actions/workflows/test.yml/badge.svg)](https://github.com/Daku-Seikatsu/evercore-sim/actions/workflows/test.yml) · **v0.3.0 preview** · Apache-2.0
+[![Tests](https://github.com/Daku-Seikatsu/evercore-sim/actions/workflows/test.yml/badge.svg)](https://github.com/Daku-Seikatsu/evercore-sim/actions/workflows/test.yml) · **v0.4.0 preview** · Apache-2.0
 **Describe a world. Let it live.**
 
 Evercore is an early, open-source, headless simulation toolkit for games and interactive fiction. Its residents pursue needs, settlements experience shortages and raids, agents take on quests, and the resulting history is recorded as a causal graph. Prompt-to-World uses a local language model to turn your description into a validated scenario. The simulation then runs independently, without any AI calls, API key, or runtime dependency beyond Python.
 
-> **v0.3.0 — experimental preview.** This is not a finished RPG, a rendering engine, or a production multiplayer server. API and save schema may change before v1.
+> **v0.4.0 — experimental preview.** This is not a finished RPG, a rendering engine, or a production multiplayer server. API and save schema may change before v1.
 
-## Prompt-to-World — start here
+## Live World Studio — start here
+
+Run the local browser-based studio from the repository (Python 3.11+):
+
+```sh
+python -m evercore studio myworld.db
+```
+
+Open the printed loopback URL (normally http://127.0.0.1:8765). For a new path, describe a world, choose the offline planner or a locally installed Ollama model, and generate. For an existing save, inspect it directly. Pause or run 1, 5, or 20 simulated days per second (actual speed depends on workload). Click settlements, NPCs, quests and events to inspect real state and causal history. Every advance saves to the same SQLite world. Keep the terminal running for autonomous time progression; closing the browser alone does not stop it.
+
+The optional settlement-faction and trade system is enabled by default for new Studio worlds, not for previous saves. The map is a schematic settlement network rather than simulated GPS/terrain or individual NPC movement. See [Live World Studio](docs/STUDIO.md).
+
+## Prompt-to-World — command line
 
 Describe a fictional world in ordinary language. Evercore translates the description into validated settlements, NPC populations, weather and economic rules, then simulates their lives and causal quests.
 
@@ -35,7 +47,7 @@ python -m evercore plan --backend offline --prompt "A peaceful region with 4 vil
 python -m evercore init peaceful.db --scenario peaceful.json --seed 42
 ```
 
-**Honest scope:** kingdoms are represented by settlements; magic, ruins, factions, wars, terrain, and arbitrary game mechanics are currently lore or roadmap, not functional systems. The planner lists known unsupported concepts in `not_simulated`. Simulated quests still arise from actual events, not language-model fabrication. The generated plan is editable JSON; simulation is reproducible from the same validated scenario and seed, not necessarily from the same LLM prompt.
+**Honest scope:** kingdoms are represented by settlements; magic, ruins, wars, terrain, full political systems and arbitrary game mechanics are currently lore or roadmap, not functional systems. The planner lists known unsupported concepts in `not_simulated`. Simulated quests still arise from actual events, not language-model fabrication. The generated plan is editable JSON; simulation is reproducible from the same validated scenario and seed, not necessarily from the same LLM prompt.
 
 - [Prompt-to-World guide](docs/PROMPT_TO_WORLD.md)
 - [Example prompts](examples/prompts/)
@@ -89,6 +101,8 @@ Nothing runs while the host is switched off; catch-up computes elapsed events wh
 
 | Capability | Status |
 |---|---|
+| Live World Studio, time controls, schematic map, NPC/quest/causal inspectors | Implemented (preview) |
+| Optional one-faction-per-settlement, adjacent food trade and bilateral trust | Implemented (preview) |
 | Prompt-to-World with optional local Ollama and offline fallback | Implemented (preview; live model inference not yet independently tested) |
 | Seeded NPCs, jobs, health, energy, courage, skills | Implemented |
 | Settlement production, consumption, spoilage, drought and road danger | Implemented |
@@ -100,7 +114,7 @@ Nothing runs while the host is switched off; catch-up computes elapsed events wh
 | Offline searchable world inspector | Implemented |
 | Validated declarative rule packs and host observation API | Implemented (preview) |
 | SQLite backup and schema-1 migration | Implemented |
-| Godot/Unity/Roblox SDK, multiplayer, political factions and wars, full GOAP, 3D world, LLM prose | Roadmap — not implemented |
+| Godot/Unity/Roblox SDK, multiplayer, full political systems and wars, full GOAP, 3D world, LLM prose | Roadmap — not implemented |
 
 ## Architecture
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0 — Live World Studio preview
+
+- Local browser Studio: prompt creation via existing planner, persistent controls, schematic map, live events, paginated NPC/quest inspection, causal histories.
+- Opt-in settlement factions, adjacent paid food trade, bounded trust, blockade and recovery; schema 3 only for trade-enabled worlds. Legacy saves and deterministic defaults remain schema 2.
+- Loopback-only HTTP, origin/host/token validation, bounded requests, CSP and CAS save conflict handling.
+- CLI `studio` and `--trade` for plan/generate; no new runtime dependencies.
+
 ## 0.3.0 — Prompt-to-World preview
 
 - Describe a world using natural language and generate a validated scenario with a locally installed Ollama model.

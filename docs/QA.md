@@ -48,3 +48,13 @@ Local Python 3.12.16 on Linux, **60/60 tests passed** (46 existing plus 14 new).
 The published offline example prompt generated five settlements and 2,000 initial residents, advanced 365 days to 2,034 residents, produced 553 events and 43 completed, 83 expired, 5 failed and 5 open quests. The example plan and inspector are generated from the same prompt and seed 42. Kingdom politics, magic and ruins are disclosed as unsupported. The example is not evidence of AI inference or fully balanced economies.
 
 The Balanced century regression preserves the prior 26,352 events and 3,147 completed quests with exact snapshot restoration. Existing core and save schema are unchanged. Browser visual testing remains unverified; local model behavior can vary. The GitHub Actions matrix is configured for Python 3.11–3.13 on Linux, macOS and Windows.
+
+## v0.4 — Live World Studio and opt-in trade
+
+Local Python 3.12, Linux. **65/65 tests passed**, including 5 new trade and Studio tests. Real local HTTP requests verified new-world creation, step/play/pause, saved-state resume, paginated NPC/quest inspection, event ancestry, fixed asset paths, denied invalid host/origin/token, oversized/duplicate-key payload rejection, and stale writer rollback. Trade tests covered food/gold conservation, allied trust, road blockage, recovery, schema validation and checkpoint replay. JavaScript syntax passed Node check. Wheel built offline and includes all three Studio assets.
+
+A 100-seed batch (70 initial residents per seed, 365 days, trade enabled) restored every final snapshot exactly; 49 completed paid exchanges, 534 blocked-trade trust changes, 996 recovery events, 4 allied routes and 0 rival routes at final checkpoints. This demonstrates functional mechanics, not realistic trade balance or guaranteed alliances. Seed 42's demo had 79 residents, 100 events, 9 completed quests and 39 food units traded on an allied route after a year.
+
+Legacy Balanced century: 70 initial residents, 36,500 days, 26,352 events, 3,147 completed quests, exact previous digest `998c6bd950d80928d14f7bc7784d1978ac509eec0214d4a193052ca26242a558`, 3.4054 seconds. Existing default behavior and schema-2 snapshot representation preserved.
+
+Browser interaction/visual acceptance blocked: Chromium launcher exists but the real browser binary is missing. Ollama model weights/daemon unavailable; v0.3 transport fixture tests still pass. No production/multiplayer or remote exposure approval.

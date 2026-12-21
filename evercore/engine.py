@@ -35,6 +35,8 @@ class World:
         self._next_agent = 1
         self._next_quest = 1
         self._rng = random.Random(self.seed)
+        from .trade import initial_routes
+        self.routes = initial_routes(self.scenario)
         for i, spec in enumerate(self.scenario.towns, 1):
             self.towns[i] = Town(i, spec.name, spec.fertility, spec.population * spec.food_days, spec.treasury)
             for n in range(spec.population):
@@ -300,6 +302,9 @@ class World:
             for t in self.towns.values():
                 self._work_and_feed(t, pop[t.id], busy)
                 self._detect_needs(t, pop[t.id])
+            if self.routes:
+                from .trade import tick_trade
+                tick_trade(self,pop)
             self._quest_tick(pop)
             self._generations(pop)
         return self.summary()
@@ -321,7 +326,7 @@ class World:
 
     def summary(self):
         pop = self._residents()
-        return {"schema": SCHEMA, "rules": self.scenario.rules.name, "world": self.scenario.name, "seed": self.seed, "day": self.day,
+        return {"schema": 3 if self.routes else SCHEMA, "rules": self.scenario.rules.name, "world": self.scenario.name, "seed": self.seed, "day": self.day,
             "population": sum(map(len, pop.values())), "historical_agents": len(self.agents),
             "events": len(self.events), "quests": dict(Counter(q.status for q in self.quests.values())),
             "towns": [{**asdict(t), "population": len(pop[t.id])} for t in self.towns.values()]}
@@ -365,10 +370,12 @@ class World:
         return quest(self,id)
 
     def snapshot(self):
-        return {"schema": SCHEMA, "scenario": self.scenario.to_dict(), "seed": self.seed, "day": self.day,
+        data = {"schema": 3 if self.routes else SCHEMA, "scenario": self.scenario.to_dict(), "seed": self.seed, "day": self.day,
             "rng": self._rng.getstate(), "agents": [asdict(a) for a in self.agents.values()],
             "towns": [asdict(t) for t in self.towns.values()],
             "quests": [asdict(q) for q in self.quests.values()], "events": [asdict(e) for e in self.events]}
+        if self.routes: data["routes"] = [asdict(r) for r in self.routes]
+        return data
 
     def digest(self):
         return sha256(canonical(self.snapshot()).encode()).hexdigest()

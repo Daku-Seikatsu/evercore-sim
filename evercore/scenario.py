@@ -25,7 +25,10 @@ class Scenario:
     raid_chance: int = 9
     days_per_year: int = 365
     rules: RulePack = field(default_factory=RulePack)
+    trade_enabled: bool = False
     def __post_init__(self):
+        if type(self.trade_enabled) is not bool:
+            raise ValueError('trade_enabled must be boolean')
         label(self.name, "world name")
         if not isinstance(self.rules,RulePack):
             raise ValueError("rules must be a validated RulePack")
@@ -46,7 +49,9 @@ class Scenario:
         integer(self.raid_chance, 0, 100, "raid_chance")
         integer(self.days_per_year, 30, 365, "days_per_year")
     def to_dict(self):
-        return asdict(self)
+        data=asdict(self)
+        if not self.trade_enabled: data.pop('trade_enabled')
+        return data
     @classmethod
     def from_dict(cls, raw):
         if not isinstance(raw, dict) or not isinstance(raw.get("towns"), (list, tuple)):

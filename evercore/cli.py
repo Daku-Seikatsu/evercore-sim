@@ -23,6 +23,7 @@ def _prompt_options(parser):
     parser.add_argument("--model",default=DEFAULT_MODEL,help="Locally installed Ollama model")
     parser.add_argument("--ollama-port",type=int,default=DEFAULT_PORT,help="Loopback server port")
     parser.add_argument("--timeout",type=int,default=DEFAULT_TIMEOUT,help="Local AI request timeout in seconds")
+    parser.add_argument("--trade",action="store_true",help="Enable settlement factions and paid food trade")
     parser.add_argument("--seed",type=int,default=42)
     parser.add_argument("--settlements",type=int,help="Override inferred settlement count")
     parser.add_argument("--population",type=int,help="Override inferred initial NPC count")
@@ -38,6 +39,8 @@ def _prompt_command(a):
     prompt=read_prompt(a.prompt_file) if a.prompt_file else a.prompt
     plan=plan_world(prompt,backend=a.backend,model=a.model,port=a.ollama_port,
                     timeout=a.timeout,seed=a.seed,settlements=a.settlements,population=a.population)
+    if a.trade:
+        plan=replace(plan,scenario=replace(plan.scenario,trade_enabled=True))
     result=plan.to_dict()
     if a.command=="generate":
         world=plan.create_world(a.days)
@@ -60,6 +63,7 @@ def main(argv=None):
     generate=sub.add_parser("generate",help="Build and simulate a living world from a description")
     generate.add_argument("db",help="New SQLite world path"); _prompt_options(generate)
     generate.add_argument("--days",type=int,default=365,help="Initial simulated days (default 365)")
+    studio=sub.add_parser("studio",help="Launch a local live World Studio"); studio.add_argument("db"); studio.add_argument("--port",type=int,default=8765)
     init=sub.add_parser("init"); init.add_argument("db"); init.add_argument("--seed",type=int,default=42); init.add_argument("--scenario"); init.add_argument("--rules")
     watch=sub.add_parser("watch"); watch.add_argument("db"); watch.add_argument("--interval",type=int,default=60); watch.add_argument("--ticks",type=int,default=0)
     run=sub.add_parser("run"); run.add_argument("db"); run.add_argument("--days",type=int,default=30)
@@ -85,6 +89,10 @@ def main(argv=None):
     try:
         if a.command in ("plan","generate"):
             print(json.dumps(_prompt_command(a),indent=2,ensure_ascii=True))
+            return 0
+        if a.command=="studio":
+            from .studio import launch
+            launch(a.db,a.port)
             return 0
         store=WorldStore(a.db)
         if a.command=="init":
