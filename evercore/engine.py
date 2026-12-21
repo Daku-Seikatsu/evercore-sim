@@ -39,6 +39,8 @@ class World:
         self.routes = initial_routes(self.scenario)
         from .geography import Geography
         self.geo = Geography(self.scenario,self.seed) if self.scenario.spatial_enabled else None
+        from .society import Society
+        self.society=Society(self.seed) if self.scenario.society_enabled else None
         for i, spec in enumerate(self.scenario.towns, 1):
             self.towns[i] = Town(i, spec.name, spec.fertility, spec.population * spec.food_days, spec.treasury)
             for n in range(spec.population):
@@ -96,7 +98,8 @@ class World:
         # One action per resident per day; questing residents cannot also work.
         workers = [a for a in people if a.id not in busy and a.age >= 16]
         for a in workers:
-            if a.energy < r.agents.rest_threshold:
+            threshold=self.society.rest_threshold(self,a,r.agents.rest_threshold) if self.society else r.agents.rest_threshold
+            if a.energy < threshold:
                 a.action = "rest"
                 a.energy = min(100, a.energy + r.agents.rest_gain)
             else:
@@ -127,8 +130,12 @@ class World:
         if self.day % r.agents.social_interval == 0 and len(people) > 1:
             a, b = self._rng.sample(people, 2)
             if len(a.relations) < 12 and len(b.relations) < 12 or b.id in a.relations:
-                value = min(100, a.relations.get(b.id, 0) + r.agents.affinity_gain)
+                previous=a.relations.get(b.id,0)
+                value = min(100, previous + r.agents.affinity_gain)
                 a.relations[b.id] = b.relations[a.id] = value
+                if self.society and (previous<50<=value or previous<85<=value):
+                    kind="friendship_formed" if previous<50 else "friendship_deepened"
+                    self._emit(kind,t.id,(a.id,b.id),tuple(a.memory[-1:]+b.memory[-1:]),f"{a.name} and {b.name} grew closer through daily interactions (affinity {value}).")
 
     def _issue(self, kind, t, cause):
         r = self.scenario.rules.quests
@@ -208,7 +215,7 @@ class World:
                     donor = max(donors, key=lambda d: (d.food-r.donor_offer_days*len(pop[d.id]), -d.id))
                     q.donor = donor.id
                 a = max(eligible, key=lambda a: (a.courage + a.skill + a.reputation + a.energy//2
-                    - (0 if a.town == t.id else r.distance_penalty), -a.id))
+                    - (0 if a.town == t.id else r.distance_penalty) + (self.society.quest_bonus(self,a,q) if self.society else 0), -a.id))
                 q.agent, q.status, q.due = a.id, "accepted", self.day+r.duration_days
                 busy.add(a.id)
                 q.accepted = self._emit("quest_accepted", t.id, (a.id,), (q.opening,),
@@ -269,7 +276,7 @@ class World:
             # Workers adapt their professions when their community is in need.
             workers = [a for a in people if a.alive and a.age >= 16]
             farmers = sum(a.role == "farmer" for a in workers)
-            if r.adapt_professions and t.shortage_event and farmers*2 < len(workers):
+            if not self.society and r.adapt_professions and t.shortage_event and farmers*2 < len(workers):
                 candidates = [a for a in workers if a.role in ("artisan","merchant")]
                 if candidates:
                     a = max(candidates, key=lambda a: (a.skill, -a.id))
@@ -278,15 +285,16 @@ class World:
                     self._emit("profession_changed", tid, (a.id,), (t.shortage_event,),
                         f"{a.name} left {old} work to grow food during the shortage.")
             adults = [a for a in people if a.alive and 20 <= a.age <= 42]
+            households=self.society.family_parents(tid,adults) if self.society else None
             # Population recovery with bounded growth; parentage is a simulated family record.
             count = min(max(1, len(people)//r.birth_divisor), self.scenario.max_population-living)
             for _ in range(max(0, count)):
-                if len(adults) < 2 or t.food < len(people) or len(self.agents) >= MAX_RECORDS:
+                if len(adults) < 2 or (self.society and not households) or t.food < len(people) or len(self.agents) >= MAX_RECORDS:
                     break
-                parents = tuple(a.id for a in self._rng.sample(adults, 2))
+                parents = self._rng.choice(households) if self.society else tuple(a.id for a in self._rng.sample(adults, 2))
                 child = self._new_agent(tid, "artisan", 0, parents)
                 living += 1
-                self._emit("birth", tid, (*parents, child.id), summary=f"{child.name} was born in {t.name}.")
+                self._emit("birth", tid, (*parents, child.id), causes=(self.society.households[parents[0]].event,) if self.society else (), summary=f"{child.name} was born in {t.name}.")
             # Small migration influx prevents a once-extinct settlement staying empty forever.
             survivors = sum(a.alive for a in people)
             if survivors < r.migration_floor and living < self.scenario.max_population and len(self.agents) < MAX_RECORDS:
@@ -314,6 +322,7 @@ class World:
                 tick_trade(self,pop)
             self._quest_tick(pop)
             self._generations(pop)
+            if self.society:self.society.tick(self)
         return self.summary()
 
     def transfer_food(self, source, target, amount):
@@ -333,7 +342,7 @@ class World:
 
     def summary(self):
         pop = self._residents()
-        return {"schema": 4 if self.geo else 3 if self.routes else SCHEMA, "rules": self.scenario.rules.name, "world": self.scenario.name, "seed": self.seed, "day": self.day,
+        return {"schema": 5 if self.society else 4 if self.geo else 3 if self.routes else SCHEMA, "rules": self.scenario.rules.name, "world": self.scenario.name, "seed": self.seed, "day": self.day,
             "population": sum(map(len, pop.values())), "historical_agents": len(self.agents),
             "events": len(self.events), "quests": dict(Counter(q.status for q in self.quests.values())),
             "towns": [{**asdict(t), "population": len(pop[t.id])} for t in self.towns.values()]}
@@ -376,11 +385,19 @@ class World:
         from .observations import quest
         return quest(self,id)
 
+    def get_society(self):
+        return {"enabled":False} if not self.society else {"enabled":True,**self.society.view(self)}
+
+    def get_social_agent(self,id):
+        if not self.society:raise ValueError("Living Societies is not enabled")
+        return self.society.agent(self,self.agents[integer(id,1,len(self.agents),"agent ID")])
+
     def snapshot(self):
-        data = {"schema": 4 if self.geo else 3 if self.routes else SCHEMA, "scenario": self.scenario.to_dict(), "seed": self.seed, "day": self.day,
+        data = {"schema": 5 if self.society else 4 if self.geo else 3 if self.routes else SCHEMA, "scenario": self.scenario.to_dict(), "seed": self.seed, "day": self.day,
             "rng": self._rng.getstate(), "agents": [asdict(a) for a in self.agents.values()],
             "towns": [asdict(t) for t in self.towns.values()],
             "quests": [asdict(q) for q in self.quests.values()], "events": [asdict(e) for e in self.events]}
+        if self.society: data["society"]=self.society.snapshot()
         if self.geo: data["geography"]=self.geo.snapshot()
         if self.routes: data["routes"] = [asdict(r) for r in self.routes]
         return data

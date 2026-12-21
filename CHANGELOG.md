@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0 — Living Societies preview
+
+- Seeded motivations and changing goals influence rest and quest assignment; relationship milestones and adult co-resident households with causal family births.
+- Local steward elections, relief/security/development policies and finite treasury grants; dynamic professions and skill growth.
+- Studio society panels, NPC family navigation, CLI and local JSONL social observations.
+- Optional schema 5 retains earlier independent feature flags; existing schema 1–4 behavior preserved.
+
 ## 0.5.0 — Living Geography preview
 
 - Opt-in seeded 48×32 terrain, forest, hills and river, weighted grid pathfinding and population-derived settlement footprints.

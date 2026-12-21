@@ -10,7 +10,7 @@ def dispatch(world, request):
     allowed = {"status":{"op"}, "advance":{"op","days"}, "events":{"op","after","limit","town","kind","quest"},
                "agents":{"op","after","limit","town","role","alive"},
                "quests":{"op","after","limit","town","status","kind"},
-               "agent":{"op","id"},"quest":{"op","id"},"rules":{"op"},
+               "agent":{"op","id"},"quest":{"op","id"},"rules":{"op"},"society":{"op"},"social_agent":{"op","id"},
                "explain":{"op","event","limit"}, "chronicle":{"op","limit"}, "transfer_food":{"op","source","target","amount"}}
     if op not in allowed or set(request)-allowed[op]:
         raise ValueError("unsupported operation or fields")
@@ -21,6 +21,8 @@ def dispatch(world, request):
     if op=="chronicle": return world.chronicle(request.get("limit",10))
     if op=="agent": return world.get_agent(request.get("id"))
     if op=="quest": return world.get_quest(request.get("id"))
+    if op=="society":return world.get_society()
+    if op=="social_agent":return world.get_social_agent(request.get("id"))
     if op=="rules": return world.scenario.rules.to_dict()
     filters={k:v for k,v in request.items() if k!="op"}
     if op=="agents": return world.query_agents(**filters)

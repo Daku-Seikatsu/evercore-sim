@@ -23,6 +23,7 @@ def _prompt_options(parser):
     parser.add_argument("--model",default=DEFAULT_MODEL,help="Locally installed Ollama model")
     parser.add_argument("--ollama-port",type=int,default=DEFAULT_PORT,help="Loopback server port")
     parser.add_argument("--timeout",type=int,default=DEFAULT_TIMEOUT,help="Local AI request timeout in seconds")
+    parser.add_argument("--society",action="store_true",help="Enable NPC ambitions, households and governance")
     parser.add_argument("--spatial",action="store_true",help="Generate terrain and spatial journeys")
     parser.add_argument("--trade",action="store_true",help="Enable settlement factions and paid food trade")
     parser.add_argument("--seed",type=int,default=42)
@@ -40,8 +41,8 @@ def _prompt_command(a):
     prompt=read_prompt(a.prompt_file) if a.prompt_file else a.prompt
     plan=plan_world(prompt,backend=a.backend,model=a.model,port=a.ollama_port,
                     timeout=a.timeout,seed=a.seed,settlements=a.settlements,population=a.population)
-    if a.trade or a.spatial:
-        plan=replace(plan,scenario=replace(plan.scenario,trade_enabled=a.trade,spatial_enabled=a.spatial))
+    if a.trade or a.spatial or a.society:
+        plan=replace(plan,scenario=replace(plan.scenario,trade_enabled=a.trade,spatial_enabled=a.spatial,society_enabled=a.society))
     result=plan.to_dict()
     if a.command=="generate":
         world=plan.create_world(a.days)
@@ -73,8 +74,9 @@ def main(argv=None):
         x=sub.add_parser(name); x.add_argument("db"); x.add_argument("destination")
     validate=sub.add_parser("validate-scenario"); validate.add_argument("db",metavar="scenario",help="JSON scenario path")
     validate.add_argument("--rules")
-    for name in ("status","chronicle","report","ipc","events","explain","agents","quests","rules"):
+    for name in ("status","chronicle","report","ipc","events","explain","agents","quests","rules","society"):
         x=sub.add_parser(name); x.add_argument("db")
+        if name=="society": x.add_argument("--agent",type=int)
         if name=="chronicle": x.add_argument("--limit",type=int,default=10)
         if name=="report": x.add_argument("output")
         if name=="events": x.add_argument("--limit",type=int,default=50)
@@ -131,6 +133,7 @@ def main(argv=None):
             elif a.command=="run":
                 w.advance(a.days); store.save(w,revision); result=w.summary()
             elif a.command=="status": result=w.summary()
+            elif a.command=="society":result=w.get_society() if a.agent is None else w.get_social_agent(a.agent)
             elif a.command=="rules": result=w.scenario.rules.to_dict()
             elif a.command=="agents":
                 result=w.query_agents(after=a.after,limit=a.limit,town=a.town,role=a.role,alive=a.alive)

@@ -13,3 +13,5 @@
 - v0.4 adds original HTML/CSS/JS Studio assets, a Python standard-library loopback server, and original abstract faction/trade mechanics. No external UI libraries, images, existing-game assets or code bundled.
 
 - v0.5 terrain, pathfinding implementation, map rendering, travel and exploration are original code using Python/JavaScript standard facilities; no external map imagery or game assets included.
+
+- v0.6 motives, co-resident household, governance and career rules and Studio social inspector are original implementations. No third-party code or characters are bundled.

@@ -35,6 +35,7 @@ class Studio:
                 "events":[asdict(e) for e in reversed(w.events[-60:])] if w else [],
                 "chronicle":w.chronicle(5) if w else [],
                 "geography":w.geo.view(w) if w and w.geo else None,
+                "society":w.society.view(w) if w and w.society else None,
                 "tracked": self.position(track) if track is not None and w and w.geo else None}
 
     def position(self,aid):
@@ -59,9 +60,9 @@ class Studio:
             raise
 
     def generate(self,req):
-        allowed={"op","prompt","backend","model","seed","trade","spatial"}
+        allowed={"op","prompt","backend","model","seed","trade","spatial","society"}
         if set(req)-allowed: raise ValueError("Unknown generation field")
-        if type(req.get("trade",True)) is not bool or type(req.get("spatial",False)) is not bool: raise ValueError("trade must be boolean")
+        if type(req.get("trade",True)) is not bool or type(req.get("spatial",False)) is not bool or type(req.get("society",False)) is not bool: raise ValueError("feature flags must be boolean")
         with self.lock:
             if self.world or self.generating or self.store.path.exists(): raise ValueError("World already exists; use a new database path")
             self.generating=True; self.error=""
@@ -69,7 +70,7 @@ class Studio:
             try:
                 plan=plan_world(req.get("prompt"),backend=req.get("backend","offline"),
                     model=req.get("model",DEFAULT_MODEL),seed=req.get("seed",42))
-                plan=replace(plan,scenario=replace(plan.scenario,trade_enabled=req.get("trade",True),spatial_enabled=req.get("spatial",False)))
+                plan=replace(plan,scenario=replace(plan.scenario,trade_enabled=req.get("trade",True),spatial_enabled=req.get("spatial",False),society_enabled=req.get("society",False)))
                 w=plan.create_world()
                 with self.lock:
                     self.revision=self.store.create(w)
@@ -105,7 +106,7 @@ class Studio:
                 return fn(after=req.get("after",0),town=req.get("town"),limit=50)
             if op=="agent":
                 a=self.world.get_agent(req.get("id"))
-                return {"agent":a,"position":self.position(a["id"]) if self.world.geo else None,"memories":[asdict(self.world.events[i-1]) for i in a["memory"]]}
+                return {"agent":a,"society":self.world.society.agent(self.world,self.world.agents[a["id"]]) if self.world.society else None,"position":self.position(a["id"]) if self.world.geo else None,"memories":[asdict(self.world.events[i-1]) for i in a["memory"]]}
             if op=="quest":
                 q=self.world.get_quest(req.get("id"))
                 return {"quest":q,"history":self.world.explain(q["outcome"] or q["accepted"] or q["opening"])}

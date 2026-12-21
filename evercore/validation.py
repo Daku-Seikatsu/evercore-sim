@@ -21,11 +21,12 @@ def _ref(value, obj, name, zero=False):
     return value
 
 def restore_world(cls, data):
-    if not isinstance(data, dict) or type(data.get("schema")) is not int or data["schema"] not in (1,SCHEMA,3,4):
+    if not isinstance(data, dict) or type(data.get("schema")) is not int or data["schema"] not in (1,SCHEMA,3,4,5):
         raise ValueError("unsupported snapshot schema")
     expected={"schema","scenario","seed","day","rng","agents","towns","quests","events"}
-    if data["schema"] == 3 or (data["schema"] == 4 and "routes" in data): expected.add("routes")
-    if data["schema"] == 4: expected.add("geography")
+    if data["schema"] == 3 or (data["schema"] in (4,5) and "routes" in data): expected.add("routes")
+    if data["schema"] == 4 or (data["schema"] == 5 and "geography" in data): expected.add("geography")
+    if data["schema"] == 5: expected.add("society")
     if set(data) != expected:
         raise ValueError("unsupported snapshot schema")
     # Schema 1 used implicit balanced settings. Do not rewrite the caller's data.
@@ -38,8 +39,8 @@ def restore_world(cls, data):
         raise ValueError("schema 2 requires an embedded rule pack")
     w = cls.__new__(cls)
     w.scenario = Scenario.from_dict(scenario)
-    if w.scenario.trade_enabled != ("routes" in data) or w.scenario.spatial_enabled != (data["schema"] == 4):
-        raise ValueError("trade schema mismatch")
+    if w.scenario.trade_enabled != ("routes" in data) or w.scenario.spatial_enabled != ("geography" in data) or w.scenario.society_enabled != (data["schema"] == 5):
+        raise ValueError("feature schema mismatch")
     rules = w.scenario.rules
     w.seed = integer(data["seed"], 0, 2**63-1, "seed")
     w.day = integer(data["day"], 0, MAX_DAY, "day")
@@ -179,6 +180,8 @@ def restore_world(cls, data):
     w.routes = restore_routes(w,data.get("routes",[]))
     from .geography import restore_geography
     w.geo=restore_geography(w,data["geography"]) if w.scenario.spatial_enabled else None
+    from .society import restore_society
+    w.society=restore_society(w,data["society"]) if w.scenario.society_enabled else None
     # The standard RNG state is data-only, but validate structure before restoring.
     import random
     rng = _sequence(data["rng"], 3, "rng")
