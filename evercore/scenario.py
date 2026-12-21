@@ -26,9 +26,10 @@ class Scenario:
     days_per_year: int = 365
     rules: RulePack = field(default_factory=RulePack)
     trade_enabled: bool = False
+    spatial_enabled: bool = False
     def __post_init__(self):
-        if type(self.trade_enabled) is not bool:
-            raise ValueError('trade_enabled must be boolean')
+        if type(self.trade_enabled) is not bool or type(self.spatial_enabled) is not bool:
+            raise ValueError('feature flags must be boolean')
         label(self.name, "world name")
         if not isinstance(self.rules,RulePack):
             raise ValueError("rules must be a validated RulePack")
@@ -50,6 +51,7 @@ class Scenario:
         integer(self.days_per_year, 30, 365, "days_per_year")
     def to_dict(self):
         data=asdict(self)
+        if not self.spatial_enabled: data.pop('spatial_enabled')
         if not self.trade_enabled: data.pop('trade_enabled')
         return data
     @classmethod

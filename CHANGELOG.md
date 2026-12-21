@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0 — Living Geography preview
+
+- Opt-in seeded 48×32 terrain, forest, hills and river, weighted grid pathfinding and population-derived settlement footprints.
+- Quest resolution requires travel; causal arrival events, exploration and landmark discovery, merchant caravans with food/payment escrow, arrival and return.
+- Interactive terrain map with NPC markers, zoom, pan, tracking and cargo display.
+- Schema 4 only for spatial worlds; schema 1–3 remain readable and legacy behavior remains unchanged.
+- Studio generation uses the same offline/Ollama planner and explicit geography toggle; CLI `--spatial`.
+
 ## 0.4.0 — Live World Studio preview
 
 - Local browser Studio: prompt creation via existing planner, persistent controls, schematic map, live events, paginated NPC/quest inspection, causal histories.

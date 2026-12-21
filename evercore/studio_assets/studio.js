@@ -1,5 +1,6 @@
 "use strict";
 const $=id=>document.getElementById(id), token=document.querySelector('meta[name="studio-token"]').content;
+let zoom=1,panX=0,panY=0,trackedId=null,drawnMarkers=[],drag=null;
 let state=null, town=null, tab="agents", cursor=0, nextCursor=0, exhausted=true, requestSeq=0, busy=false;
 const node=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=String(text);if(cls)e.className=cls;return e};
 const clear=e=>e.replaceChildren();
@@ -17,7 +18,45 @@ function showDetail(title,lines,events=[]){
 function eventRow(e){let b=button("",()=>explain(e.id),"event");b.append(node("small",`DAY ${e.day} · #${e.id} · ${e.kind.replaceAll("_"," ")}`),node("span",e.summary));return b}
 async function explain(id){try{const h=await api("explain",{id});showDetail("Event #"+id,[["Causal events",h.events.length],["Truncated",h.truncated]],h.events)}catch(e){problem(e)}}
 function metrics(w){const el=$("stats");clear(el);for(const [label,value] of [["Population",w.population],["Settlements",w.towns.length],["History",w.events],["Active quests",(w.quests.open||0)+(w.quests.accepted||0)]]){let x=node("div",undefined,"metric");x.append(node("small",label),node("strong",value.toLocaleString()));el.append(x)}}
+function drawGeography(w,g,trade){
+ const map=$("map"),canvas=$("routes");map.classList.add("geo");map.style.height="";
+ const width=map.clientWidth,height=map.clientHeight,ratio=window.devicePixelRatio||1;
+ canvas.width=width*ratio;canvas.height=height*ratio;
+ const ctx=canvas.getContext("2d");ctx.scale(ratio,ratio);ctx.fillStyle="#14251e";ctx.fillRect(0,0,width,height);
+ const unit=Math.min(width/g.width,height/g.height)*zoom;
+ const tracked=trackedId?(state.tracked?.id===trackedId?state.tracked:g.agents.find(a=>a.id===trackedId)):null;
+ if(trackedId&&tracked){panX=(g.width/2-tracked.x-.5)*unit;panY=(g.height/2-tracked.y-.5)*unit}
+ const ox=(width-g.width*unit)/2+panX,oy=(height-g.height*unit)/2+panY;
+ const point=(x,y)=>[ox+(x+.5)*unit,oy+(y+.5)*unit];
+ const colors={".":"#819b59",f:"#416a42",h:"#af9b71","~":"#3c809b"};
+ for(let y=0;y<g.height;y++)for(let x=0;x<g.width;x++){ctx.fillStyle=colors[g.terrain[y][x]];ctx.fillRect(ox+x*unit,oy+y*unit,Math.ceil(unit+.3),Math.ceil(unit+.3))}
+ for(const r of g.roads){
+  const relation=trade?.routes.find(v=>v.a===r.a&&v.b===r.b);
+  ctx.strokeStyle=relation?.blocked?"#c55c44":relation?.stance==="allied"?"#d4efad":"#e6cf9f";ctx.lineWidth=Math.max(1,unit*.16);ctx.setLineDash(relation?.blocked?[4,4]:[]);
+  ctx.beginPath();r.path.forEach(([x,y],i)=>{const p=point(x,y);i?ctx.lineTo(...p):ctx.moveTo(...p)});ctx.stroke()
+ }
+ ctx.setLineDash([]);
+ for(const v of g.sites){const [x,y]=point(v.x,v.y);ctx.fillStyle=v.event?"#e5c676":"#b6c5b5";ctx.fillRect(x-3,y-3,6,6)}
+ const layers=$("nodes");clear(layers);
+ for(const t of g.towns){const [x,y]=point(t.x,t.y),townData=w.towns[t.id-1];
+  ctx.fillStyle="#d6b77b";for(const [tx,ty] of t.footprint){const [fx,fy]=point(tx,ty);ctx.fillRect(fx-unit*.32,fy-unit*.32,unit*.64,unit*.64)}
+  ctx.fillStyle="#dabc77";ctx.beginPath();ctx.arc(x,y,Math.max(4,Math.min(unit*2,Math.sqrt(t.size)*unit*.35)),0,Math.PI*2);ctx.fill();
+  if(x<0||y<0||x>width||y>height)continue;
+  const b=button("",()=>selectTown(t.id),"node"+(t.id===town?" active":""));b.style.left=x+"px";b.style.top=y+"px";b.append(node("strong",townData.name),node("small",townData.population+" residents"));layers.append(b)
+ }
+ drawnMarkers=[];const dots=[...g.agents];if(tracked&&!dots.some(a=>a.id===tracked.id))dots.push(tracked);
+ for(const a of dots){const [x,y]=point(a.x,a.y);if(x<0||y<0||x>width||y>height)continue;drawnMarkers.push({id:a.id,x,y});
+  ctx.fillStyle=a.id===trackedId?"#ffffff":a.activity==="caravan"?"#ffd166":a.activity==="quest travel"?"#f2a0a0":a.activity==="exploring"?"#9ee9ff":"#1c3020";
+  ctx.beginPath();ctx.arc(x,y,a.id===trackedId?5:Math.max(1.6,Math.min(3,unit*.16)),0,Math.PI*2);ctx.fill();
+  if(a.id===trackedId){ctx.strokeStyle="#ffffff";ctx.lineWidth=1;ctx.beginPath();ctx.arc(x,y,8,0,Math.PI*2);ctx.stroke()}
+ }
+ $("tracking").textContent=trackedId?(tracked?tracked.name+" · "+tracked.activity:"Tracked NPC unavailable"):`${g.agents.length} NPC markers · ${g.cargo} food in transit`;
+}
 function drawMap(w,trade){
+ const geo=state?.geography;$("geo-controls").hidden=!geo;$("terrain-legend").hidden=!geo;
+ $("map-caption").textContent=geo?"Seeded terrain · live NPC and caravan positions":"Settlement network · schematic";
+ if(geo){drawGeography(w,geo,trade);renderSettlements(w,trade);return}
+ $("map").classList.remove("geo");
  const map=$("map"), canvas=$("routes"), ratio=window.devicePixelRatio||1, width=map.clientWidth,height=map.clientHeight;
  canvas.width=width*ratio;canvas.height=height*ratio;let ctx=canvas.getContext("2d");ctx.scale(ratio,ratio);ctx.clearRect(0,0,width,height);
  const count=w.towns.length,cols=Math.min(count,Math.max(2,Math.floor(width/112))),rows=Math.ceil(count/cols),positions=new Map();
@@ -28,23 +67,36 @@ function drawMap(w,trade){
  for(const r of (trade?.routes||[])){const a=positions.get(r.a),b=positions.get(r.b);ctx.strokeStyle=r.blocked?"#df8e7b":r.stance==="allied"?"#a7d791":"#d6b875";ctx.lineWidth=2;ctx.setLineDash(r.blocked?[5,5]:[]);ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke()}
  const n=$("nodes");clear(n);
  for(const t of w.towns){const p=positions.get(t.id),b=button("",()=>selectTown(t.id),"node"+(t.id===town?" active":"")+(t.threat||t.shortage_event?" danger":""));b.style.left=p.x+"px";b.style.top=p.y+"px";b.append(node("strong",t.name),node("small",t.population+" residents · "+t.food+" food"));n.append(b)}
+ renderSettlements(w,trade);
+}
+function renderSettlements(w,trade){
  const s=$("settlements");clear(s);
  for(const t of w.towns){const card=node("div",undefined,"town");card.append(node("strong",t.name),node("small",`${t.food} food · ${t.treasury} gold`),node("small",t.threat?"Road danger":t.drought?"Drought":t.shortage_event?"Food shortage":"Stable"));s.append(card)}
  for(const r of (trade?.routes||[])){const card=node("div",undefined,"town");card.append(node("strong",w.towns[r.a-1].name+" ↔ "+w.towns[r.b-1].name),node("small",r.stance+" · trust "+r.trust+" · "+(r.blocked?"blocked":"open")),node("small",r.volume+" units traded"));if(r.last_event)card.append(button("Route history",()=>explain(r.last_event)));s.append(card)}
 }
-function render(s){let initial=!state?.world; if(state?.world && s.world && state.revision===s.revision && state.speed===s.speed && state.error===s.error)return; state=s;$("connection").textContent=s.generating?"Generating":"Local · saved";$("creator").hidden=!!s.world;$("dashboard").hidden=!s.world;$("generate").disabled=s.generating;$("generation-status").textContent=s.generating?"Planning your world…":s.error;if(!s.world)return;let w=s.world;$("world-title").textContent=w.world;$("clock").textContent="Day "+w.day;$("warning").textContent=s.error;metrics(w);
+function render(s){let initial=!state?.world; if(state?.world && s.world && state.revision===s.revision && state.speed===s.speed && state.error===s.error){state=s;if(trackedId)drawMap(s.world,s.trade);return;} state=s;$("connection").textContent=s.generating?"Generating":"Local · saved";$("creator").hidden=!!s.world;$("dashboard").hidden=!s.world;$("generate").disabled=s.generating;$("generation-status").textContent=s.generating?"Planning your world…":s.error;if(!s.world)return;let w=s.world;$("world-title").textContent=w.world;$("clock").textContent="Day "+w.day;$("warning").textContent=s.error;metrics(w);
  document.querySelectorAll("[data-speed]").forEach(b=>{b.classList.toggle("active",Number(b.dataset.speed)===s.speed);b.setAttribute("aria-pressed",String(Number(b.dataset.speed)===s.speed))});
  drawMap(w,s.trade);const events=$("events");clear(events);s.events.forEach(e=>events.append(eventRow(e)));
  const stories=$("stories");clear(stories);if(!s.chronicle.length)stories.append(node("p","Quest stories will appear after quests resolve."));s.chronicle.forEach(c=>{let x=node("div",undefined,"story");x.append(node("h3",c.title));c.events.slice(-3).forEach(e=>x.append(node("p",e.summary)));x.append(button("Trace outcome",()=>explain(c.events.at(-1).id)));stories.append(x)});
  if(s.plan){$("plan-panel").hidden=false;const x=$("plan-info");clear(x);x.append(node("p","Planner: "+s.plan.backend+" · "+(s.plan.model||"No model")),node("p",s.plan.lore));[...s.plan.warnings,...s.plan.not_simulated].forEach(v=>x.append(node("p",v)))}
  if(initial)loadPage();
 }
-async function poll(){if(busy)return;busy=true;try{render(await api("state"))}catch(e){$("connection").textContent="Disconnected";problem(e)}finally{busy=false}}
+async function poll(){if(busy)return;busy=true;try{render(await api("state",trackedId?{track:trackedId}:{}))}catch(e){$("connection").textContent="Disconnected";problem(e)}finally{busy=false}}
 async function loadPage(){let seq=++requestSeq;try{let p=await api(tab,{after:cursor,town});if(seq!==requestSeq)return;nextCursor=p.next;exhausted=p.exhausted;$("next").disabled=exhausted;$("back").disabled=cursor===0;$("filter").textContent=town?state.world.towns.find(t=>t.id===town).name:"All settlements";$("inspect-title").textContent=tab==="agents"?"Inspect residents":"Inspect quests";$("agents-tab").classList.toggle("active",tab==="agents");$("quests-tab").classList.toggle("active",tab==="quests");const records=$("records");clear(records);if(!p.items.length)records.append(node("p","No matching records on this page."));for(const a of p.items){let b=button("",()=>inspect(a.id,tab),"record");b.append(node("strong",tab==="agents"?a.name+" · "+a.role:"Quest #"+a.id+" · "+a.kind),node("small",tab==="agents"?`${a.alive?a.action:"Deceased"} · age ${a.age} · health ${a.health} · energy ${a.energy}`:`${a.status} · reward ${a.reward} gold · day ${a.created}`));records.append(b)}}catch(e){problem(e)}}
-async function inspect(id,kind){try{if(kind==="agents"){let r=await api("agent",{id}),a=r.agent;showDetail(a.name,[["Role",a.role],["Settlement",state.world.towns[a.town-1].name],["Age",a.age],["Action",a.action],["Alive",a.alive],["Health",a.health],["Energy",a.energy],["Gold",a.gold],["Courage",a.courage],["Skill",a.skill],["Reputation",a.reputation],["Relationships",Object.entries(a.relations).map(([i,v])=>"#"+i+" affinity "+v).join(", ")||"None"],["Parents",a.parents.join(", ")||"None"]],r.memories)}else{let r=await api("quest",{id}),q=r.quest;showDetail("Quest #"+q.id,[["Kind",q.kind],["Status",q.status],["Reward",q.reward],["Assigned NPC",q.agent||"Unassigned"],["Deadline",q.deadline]],r.history.events)}}catch(e){problem(e)}}
+async function inspect(id,kind){try{if(kind==="agents"){let r=await api("agent",{id}),a=r.agent;showDetail(a.name,[["Role",a.role],["Settlement",state.world.towns[a.town-1].name],["Age",a.age],["Action",a.action],["Alive",a.alive],["Health",a.health],["Energy",a.energy],["Gold",a.gold],["Courage",a.courage],["Skill",a.skill],["Reputation",a.reputation],["Relationships",Object.entries(a.relations).map(([i,v])=>"#"+i+" affinity "+v).join(", ")||"None"],["Parents",a.parents.join(", ")||"None"]],r.memories);if(r.position){$("detail").append(button("Track on map",()=>{trackedId=id;state.tracked=r.position;drawMap(state.world,state.trade)}))}}else{let r=await api("quest",{id}),q=r.quest;showDetail("Quest #"+q.id,[["Kind",q.kind],["Status",q.status],["Reward",q.reward],["Assigned NPC",q.agent||"Unassigned"],["Deadline",q.deadline]],r.history.events)}}catch(e){problem(e)}}
 function selectTown(id){town=id;cursor=0;drawMap(state.world,state.trade);loadPage()}
 $("all-towns").onclick=()=>selectTown(null);$("agents-tab").onclick=()=>{tab="agents";cursor=0;loadPage()};$("quests-tab").onclick=()=>{tab="quests";cursor=0;loadPage()};$("back").onclick=()=>{cursor=0;loadPage()};$("next").onclick=()=>{if(!exhausted){cursor=nextCursor;loadPage()}};
 document.querySelectorAll("[data-speed]").forEach(b=>b.onclick=async()=>{try{render(await api("speed",{speed:Number(b.dataset.speed)}));loadPage()}catch(e){problem(e)}});
 $("step").onclick=async()=>{try{render(await api("step",{days:1}));loadPage()}catch(e){problem(e)}};
-$("generate").onclick=async()=>{try{$("generate").disabled=true;await api("generate",{prompt:$("prompt").value,backend:$("backend").value,model:$("model").value,seed:Number($("seed").value),trade:$("trade").checked});await poll()}catch(e){problem(e);$("generate").disabled=false}};
+$("generate").onclick=async()=>{try{$("generate").disabled=true;await api("generate",{prompt:$("prompt").value,backend:$("backend").value,model:$("model").value,seed:Number($("seed").value),trade:$("trade").checked,spatial:$("spatial").checked});await poll()}catch(e){problem(e);$("generate").disabled=false}};
+function redraw(){if(state?.world)drawMap(state.world,state.trade)}
+function pan(dx,dy){trackedId=null;panX+=dx;panY+=dy;redraw()}
+$("zoom-in").onclick=()=>{zoom=Math.min(4,zoom*1.25);redraw()};$("zoom-out").onclick=()=>{zoom=Math.max(.75,zoom/1.25);redraw()};
+$("pan-left").onclick=()=>pan(80,0);$("pan-right").onclick=()=>pan(-80,0);$("pan-up").onclick=()=>pan(0,80);$("pan-down").onclick=()=>pan(0,-80);
+$("reset-map").onclick=()=>{trackedId=null;zoom=1;panX=panY=0;redraw()};$("untrack").onclick=()=>{trackedId=null;redraw()};
+const canvas=$("routes");
+canvas.addEventListener("pointerdown",e=>{if(!state?.geography)return;drag={x:e.clientX,y:e.clientY,px:panX,py:panY,moved:false};canvas.setPointerCapture(e.pointerId)});
+canvas.addEventListener("pointermove",e=>{if(!drag)return;let dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.abs(dx)+Math.abs(dy)>5){drag.moved=true;trackedId=null;panX=drag.px+dx;panY=drag.py+dy;redraw()}});
+canvas.addEventListener("pointerup",e=>{if(!drag)return;if(!drag.moved){const r=canvas.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;const near=drawnMarkers.map(a=>({...a,d:Math.hypot(a.x-x,a.y-y)})).sort((a,b)=>a.d-b.d)[0];if(near&&near.d<9)inspect(near.id,"agents")}drag=null});
+canvas.addEventListener("pointercancel",()=>{drag=null});canvas.addEventListener("wheel",e=>{if(!state?.geography)return;e.preventDefault();zoom=Math.max(.75,Math.min(4,zoom*(e.deltaY<0?1.15:.87)));redraw()},{passive:false});
 window.addEventListener("resize",()=>{if(state?.world)drawMap(state.world,state.trade)});poll();setInterval(poll,1000);setInterval(()=>{if(state?.world&&state.speed)loadPage()},3000);

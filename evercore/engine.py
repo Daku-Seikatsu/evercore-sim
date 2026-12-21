@@ -37,6 +37,8 @@ class World:
         self._rng = random.Random(self.seed)
         from .trade import initial_routes
         self.routes = initial_routes(self.scenario)
+        from .geography import Geography
+        self.geo = Geography(self.scenario,self.seed) if self.scenario.spatial_enabled else None
         for i, spec in enumerate(self.scenario.towns, 1):
             self.towns[i] = Town(i, spec.name, spec.fertility, spec.population * spec.food_days, spec.treasury)
             for n in range(spec.population):
@@ -117,7 +119,7 @@ class World:
             else:
                 a.health = max(1, a.health - r.economy.hunger_damage)  # acute scarcity hurts, but not permanent extinction
             if a.id in busy:
-                a.action = "quest"
+                a.action = self.geo.activity(a.id) if self.geo else "quest"
                 a.energy = max(0, a.energy - r.agents.quest_energy_cost)
             elif a.age < 16:
                 a.action = "grow"
@@ -181,6 +183,7 @@ class World:
     def _quest_tick(self, pop):
         r = self.scenario.rules.quests
         busy = {self.quests[qid].agent for qid in self._active.values() if self.quests[qid].status == "accepted"}
+        if self.geo: busy |= self.geo.busy()
         for qid in sorted(tuple(self._active.values())):
             q = self.quests[qid]
             t = self.towns[q.town]
@@ -211,20 +214,21 @@ class World:
                 q.accepted = self._emit("quest_accepted", t.id, (a.id,), (q.opening,),
                     f"{a.name} accepted the {q.kind} request from {t.name}.", q.id)
                 continue
-            if self.day < q.due:
+            if self.day < q.due or (self.geo and not self.geo.quest_ready(self,q)):
                 continue
             a = self.agents[q.agent]
             if not a.alive or a.health < r.completion_health:
                 self._close(q, "failed", f"{a.name} could not finish the request.")
             elif q.kind == "relief":
+                arrival=self._emit("quest_arrived",t.id,(a.id,),(q.accepted,),f"{a.name} reached {t.name} via the donor settlement.",q.id) if self.geo else 0
                 donor = self.towns[q.donor]
                 cargo = min(max(0, donor.food-r.donor_keep_days*len(pop[donor.id])), max(1, len(pop[t.id]))*r.convoy_days, MAX_FOOD-t.food)
                 if cargo < max(1, len(pop[t.id])):
-                    self._close(q, "failed", f"{a.name} found too little surplus food in {donor.name}.")
+                    self._close(q, "failed", f"{a.name} found too little surplus food in {donor.name}.", (arrival,))
                 else:
                     donor.food -= cargo
                     t.food += cargo
-                    transfer = self._emit("food_delivered", t.id, (a.id,), (q.accepted,),
+                    transfer = self._emit("food_delivered", t.id, (a.id,), (q.accepted,arrival),
                         f"{a.name} delivered {cargo} food from {donor.name} to {t.name}.", q.id)
                     self._close(q, "completed", f"{a.name} earned {q.reward} gold for the relief convoy.", (transfer,))
                     if t.shortage_event and t.food >= len(pop[t.id])*r.recovery_days:
@@ -232,14 +236,15 @@ class World:
                             summary=f"The relief convoy restored food reserves in {t.name}.")
                         t.shortage_event = 0
             else:
+                arrival=self._emit("quest_arrived",t.id,(a.id,),(q.accepted,),f"{a.name} reached the patrol location at {t.name}.",q.id) if self.geo else 0
                 if a.courage + a.skill + self._rng.randrange(60) >= t.threat + r.patrol_difficulty:
                     t.threat = 0
-                    cleared = self._emit("road_secured", t.id, (a.id,), (q.accepted, t.threat_event),
+                    cleared = self._emit("road_secured", t.id, (a.id,), (q.accepted, t.threat_event, arrival),
                         f"{a.name} reopened the roads around {t.name}.", q.id)
                     self._close(q, "completed", f"{a.name} earned {q.reward} gold for securing the roads.", (cleared,))
                 else:
                     a.health = max(1, a.health-r.patrol_failure_damage)
-                    self._close(q, "failed", f"{a.name} retreated from the dangerous road.")
+                    self._close(q, "failed", f"{a.name} retreated from the dangerous road.", (arrival,))
         return busy
 
     def _generations(self, pop):
@@ -299,9 +304,11 @@ class World:
             for t in self.towns.values():
                 self._weather_and_threats(t)
             busy = {self.quests[qid].agent for qid in self._active.values() if self.quests[qid].status == "accepted"}
+            if self.geo: busy |= self.geo.busy()
             for t in self.towns.values():
                 self._work_and_feed(t, pop[t.id], busy)
                 self._detect_needs(t, pop[t.id])
+            if self.geo: self.geo.tick(self,pop)
             if self.routes:
                 from .trade import tick_trade
                 tick_trade(self,pop)
@@ -326,7 +333,7 @@ class World:
 
     def summary(self):
         pop = self._residents()
-        return {"schema": 3 if self.routes else SCHEMA, "rules": self.scenario.rules.name, "world": self.scenario.name, "seed": self.seed, "day": self.day,
+        return {"schema": 4 if self.geo else 3 if self.routes else SCHEMA, "rules": self.scenario.rules.name, "world": self.scenario.name, "seed": self.seed, "day": self.day,
             "population": sum(map(len, pop.values())), "historical_agents": len(self.agents),
             "events": len(self.events), "quests": dict(Counter(q.status for q in self.quests.values())),
             "towns": [{**asdict(t), "population": len(pop[t.id])} for t in self.towns.values()]}
@@ -370,10 +377,11 @@ class World:
         return quest(self,id)
 
     def snapshot(self):
-        data = {"schema": 3 if self.routes else SCHEMA, "scenario": self.scenario.to_dict(), "seed": self.seed, "day": self.day,
+        data = {"schema": 4 if self.geo else 3 if self.routes else SCHEMA, "scenario": self.scenario.to_dict(), "seed": self.seed, "day": self.day,
             "rng": self._rng.getstate(), "agents": [asdict(a) for a in self.agents.values()],
             "towns": [asdict(t) for t in self.towns.values()],
             "quests": [asdict(q) for q in self.quests.values()], "events": [asdict(e) for e in self.events]}
+        if self.geo: data["geography"]=self.geo.snapshot()
         if self.routes: data["routes"] = [asdict(r) for r in self.routes]
         return data
 

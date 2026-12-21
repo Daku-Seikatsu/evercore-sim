@@ -58,3 +58,9 @@ A 100-seed batch (70 initial residents per seed, 365 days, trade enabled) restor
 Legacy Balanced century: 70 initial residents, 36,500 days, 26,352 events, 3,147 completed quests, exact previous digest `998c6bd950d80928d14f7bc7784d1978ac509eec0214d4a193052ca26242a558`, 3.4054 seconds. Existing default behavior and schema-2 snapshot representation preserved.
 
 Browser interaction/visual acceptance blocked: Chromium launcher exists but the real browser binary is missing. Ollama model weights/daemon unavailable; v0.3 transport fixture tests still pass. No production/multiplayer or remote exposure approval.
+
+## v0.5 — Living Geography
+
+Local Python 3.12, Linux: **72/72 tests passed**, 7 new geography tests plus spatial generation in the existing real loopback HTTP workflow. Tested seeded grid and weighted path adjacency, position progress, disjoint population footprints, escrow conservation before/after delivery, causal arrival, exploration/discovery and restore, quest travel gating, invalid record rejection, legacy schema compatibility, map observations and tracking. Node JavaScript syntax check passed, and offline wheel build included geography and Studio assets.
+
+100 seeded one-year spatial trade worlds restored exactly (300 discoveries, 1,017 quest arrivals and completions, 121 caravan departures, 117 completed trade deliveries; 4 departures had not completed by the final checkpoint or had been cancelled). Legacy Balanced century retained the exact v0.4 digest `998c6bd950d80928d14f7bc7784d1978ac509eec0214d4a193052ca26242a558`, 26,352 events, 3,147 completed quests. The Chromium launcher still has no executable; actual user-facing browser rendering and local Ollama model inference remain unverified. No public/multiplayer deployment approval.

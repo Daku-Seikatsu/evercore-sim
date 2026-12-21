@@ -91,12 +91,12 @@ class StudioTests(unittest.TestCase):
                 self.assertEqual(request(port,"POST",body=b"x"*17000,headers=auth)[0],413)
                 self.assertEqual(request(port,"POST",body='{"op":"state","op":"step"}',headers=auth)[0],400)
                 self.assertEqual(post("state")[1]["world"],None)
-                self.assertEqual(post("generate",prompt="3 towns with 90 inhabitants",backend="offline",trade=True)[0],200)
+                self.assertEqual(post("generate",prompt="3 towns with 90 inhabitants",backend="offline",trade=True,spatial=True)[0],200)
                 for _ in range(100):
                     current=post("state")[1]
                     if current["world"]: break
                     time.sleep(.02)
-                self.assertEqual(current["world"]["population"],90);self.assertTrue(current["trade"]["enabled"])
+                self.assertEqual(current["world"]["population"],90);self.assertTrue(current["trade"]["enabled"]);self.assertIsNotNone(current["geography"])
                 self.assertEqual(post("generate",prompt="another world")[0],400)
                 self.assertEqual(post("speed",speed=True)[0],400)
                 self.assertEqual(post("step",days=21)[0],400)

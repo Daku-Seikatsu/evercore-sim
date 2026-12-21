@@ -28,6 +28,7 @@ def tick_trade(world,pop):
     if world.day%7: return
     from .engine import MAX_EVENTS
     for r in world.routes:
+        if world.geo and r.a in world.geo.shipments: continue
         a,b=world.towns[r.a],world.towns[r.b]
         if len(world.events)>=MAX_EVENTS: raise ValueError("event history limit reached")
         old=r.trust
@@ -44,6 +45,9 @@ def tick_trade(world,pop):
             deficit=max(0,len(pop[buyer.id])*world.scenario.rules.quests.shortage_days-buyer.food)
             amount=min(max(0,seller.food-reserve),deficit,buyer.treasury,1000,MAX_FOOD-buyer.food,10**12-seller.treasury)
             if r.trust<=-30 or amount<=0: continue
+            if world.geo:
+                if world.geo.dispatch_trade(world,r,seller,buyer,amount,pop): break
+                continue
             seller.food-=amount; buyer.food+=amount
             seller.treasury+=amount; buyer.treasury-=amount
             r.trust=min(100,r.trust+10);r.volume+=amount
