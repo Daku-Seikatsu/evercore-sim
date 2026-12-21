@@ -5,7 +5,7 @@ A scenario may contain a `systems` object (schema 8). These are real mutable sto
 - Resources: up to 12, unique IDs, title, initial stock per settlement, maximum capacity 1–1,000,000.
 - Jobs: up to 5 actual active recipes (one per base role), title, base role, output resource/rate, optional input resource/cost. Existing working adult NPCs contribute output; recipes consume their configured input first, respect storage limits, and cannot generate output without the required input. Jobs are authored aliases/recipes over five core roles, not a fully arbitrary NPC profession state machine.
 - Factions: up to eight disjoint static settlement groups, each with one seat. Optional levy periodically moves up to the specified number of units from member stockpiles to the seat; limited by source supply and destination capacity. This is a conserved economic rule, not a full politics/law/diplomacy engine.
-- Objectives: up to eight named resource threshold milestones (one town or global sum). When met, an objective is latched and records a real event. This does not halt the simulation.
+- Objectives: up to eight named resource threshold milestones (one town, global sum, or every town individually). A comparison is `at_least` (default) or `at_most`; the latter allows zero as a threshold. `town: -1` targets every settlement, `town: 0` targets the global sum, and positive town IDs target one settlement. When met, an objective is latched and records a real event. This does not halt the simulation.
 - Host transfers conserve custom resources, reject invalid references, bounds and insufficient stock. No arbitrary expressions, scripts, network, dynamic plugins or eval.
 
 ## Create and edit
@@ -36,4 +36,4 @@ Schema example (in a scenario's systems field):
 }
 ```
 
-Python `World.get_systems()` returns detached definitions/state. `World.transfer_resource(source,target,resource,amount)` emits an event for a valid conserved transfer. JSONL `systems` and `transfer_resource` use corresponding fields. Native host exposes those through its versioned query/command routes. Full general purpose arbitrary simulation language, user-authored executable plugins, dynamic factions, victory rules beyond stockpile milestones, and per-resource market price discovery are future work.
+Python `World.get_systems()` returns detached definitions/state. `World.transfer_resource(source,target,resource,amount)` emits an event for a valid conserved transfer. JSONL `systems` and `transfer_resource` use corresponding fields. Native host exposes those through its versioned query/command routes. Full general purpose arbitrary simulation language, user-authored executable plugins, dynamic factions, terminal victory rules and non-resource objective predicates, and per-resource market price discovery are future work.

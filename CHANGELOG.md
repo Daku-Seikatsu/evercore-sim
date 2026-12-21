@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — objective authoring extension (candidate)
+
+- Generalized stock objectives support upper bounds and all-settlement scope, preserving the v0.9 canonical representation for defaults.
+- Added deterministic objective and compatibility regression tests; CI validation required before merge.
+
 ## 0.9.0 — Platform preview
 
 - Data-only custom resources, job recipes, factions and periodic resource levies, and latched stockpile objectives; optional prompt authoring, validated JSON editor and export.

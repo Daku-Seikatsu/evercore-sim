@@ -62,9 +62,11 @@ class Objective:
     resource:str
     threshold:int
     town:int=0
+    comparison:str="at_least"
     def __post_init__(self):
         key(self.key);label(self.title,"objective");key(self.resource)
-        integer(self.threshold,1,32000000,"threshold");integer(self.town,0,32,"town")
+        if self.comparison not in ("at_least","at_most"):raise ValueError("Unknown objective comparison")
+        integer(self.threshold,0 if self.comparison=="at_most" else 1,32000000,"threshold");integer(self.town,-1,32,"town")
 
 @dataclass(frozen=True,slots=True)
 class Systems:
@@ -81,6 +83,12 @@ class Systems:
         if len({j.role for j in self.jobs})!=len(self.jobs):raise ValueError("One custom job per base role")
         members=[i for f in self.factions for i in f.members]
         if len(members)!=len(set(members)):raise ValueError("Duplicate faction membership")
+    def to_dict(self):
+        data=asdict(self)
+        # Default fields must not alter v0.9 canonical checkpoints or journal digests.
+        for objective in data["objectives"]:
+            if objective["comparison"]=="at_least":objective.pop("comparison")
+        return data
     def validate_towns(self,count):
         if any(i>count for f in self.factions for i in f.members) or any(o.town>count for o in self.objectives):raise ValueError("Unknown systems settlement")
     @classmethod
@@ -103,7 +111,7 @@ class SystemState:
     def snapshot(self):
         return {"stock":{str(i):dict(v) for i,v in self.stock.items()},"completed":dict(self.completed)}
     def view(self,w):
-        return {"enabled":True,"definition":asdict(w.scenario.systems),**self.snapshot()}
+        return {"enabled":True,"definition":w.scenario.systems.to_dict(),**self.snapshot()}
     def transfer(self,w,source,target,resource,amount,kind="system_transfer"):
         integer(source,1,len(w.towns),"source");integer(target,1,len(w.towns),"target");integer(amount,1,1000000,"amount")
         caps={r.key:r.capacity for r in w.scenario.systems.resources}
@@ -133,9 +141,15 @@ class SystemState:
                     if n:self.transfer(w,source,f.seat,r,n,"system_levy")
         for o in spec.objectives:
             if o.key in self.completed:continue
-            amount=self.stock[o.town][o.resource] if o.town else sum(s[o.resource] for s in self.stock.values())
-            if amount>=o.threshold:
-                self.completed[o.key]=w._emit("system_objective",o.town or 1,summary=f"{o.key}: {o.title} achieved ({amount} {o.resource}).")
+            stocks=[s[o.resource] for s in self.stock.values()]
+            if o.town==-1:
+                amount=min(stocks) if o.comparison=="at_least" else max(stocks)
+            elif o.town==0:amount=sum(stocks)
+            else:amount=self.stock[o.town][o.resource]
+            achieved=amount>=o.threshold if o.comparison=="at_least" else amount<=o.threshold
+            if achieved:
+                scope="; every settlement meets the bound" if o.town==-1 else ""
+                self.completed[o.key]=w._emit("system_objective",max(1,o.town),summary=f"{o.key}: {o.title} achieved ({amount} {o.resource}{scope}).")
     @classmethod
     def restore(cls,w,raw):
         if not isinstance(raw,dict) or set(raw)!={"stock","completed"} or not isinstance(raw["stock"],dict) or not isinstance(raw["completed"],dict):raise ValueError("Invalid system state")
@@ -149,7 +163,7 @@ class SystemState:
             if k not in objectives:raise ValueError("Unknown objective")
             integer(eid,1,len(w.events),"objective event")
             e=w.events[eid-1]
-            if e.kind!="system_objective" or e.town!=(objectives[k].town or 1) or not e.summary.startswith(k+": "):raise ValueError("Invalid objective linkage")
+            if e.kind!="system_objective" or e.town!=max(1,objectives[k].town) or not e.summary.startswith(k+": "):raise ValueError("Invalid objective linkage")
             state.completed[k]=eid
         return state
 
