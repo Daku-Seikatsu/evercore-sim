@@ -27,3 +27,5 @@
 - v1.0.0rc1 political affiliation, treaty assistance, specialty assignments, terminal policy and gateway authorization are original bounded data-only Python implementations. Test tools use independently installed Godot and test-only Playwright; these are not shipped runtime dependencies. No proprietary engine binaries, assets or model weights are bundled.
 
 - Loopback HTTPS reference and ephemeral-certificate acceptance use Python standard-library TLS/HTTP and the independently installed OpenSSL CLI. No certificate, key, external service, or credential is shipped.
+
+- v1.0 release staging adds a pinned axe-core 4.10.3 automated accessibility scan (test-only, installed by CI, not vendored or shipped). It runs on disposable synthetic local worlds in a separate browser context; the existing smoke continues to enforce the normal CSP.

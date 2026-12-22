@@ -7,6 +7,8 @@ on:
       - 'tools/ollama_acceptance.py'
       - 'evercore/prompt_world.py'
       - 'evercore/narrative.py'
+      - 'evercore/__init__.py'
+      - 'pyproject.toml'
 permissions:
   contents: read
 jobs:

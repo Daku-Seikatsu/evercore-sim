@@ -37,15 +37,17 @@ functional smoke, not an independent model quality or privacy audit.
 
 Use the exact candidate commit for every external acceptance check. Record
 engine version and OS, concrete commands, results and failures in the issue or
-PR; do not submit tokens or private worlds. The release gate remains blocked
-until the actual Unity/Unreal runtime checks, Ollama smoke, complete final CI,
-independent public-deployment review and broader visual/accessibility review are
-complete. A local reference gateway is not approved for production hosting.
+PR; do not submit tokens or private worlds. For v1.0 local scope, complete final CI, real Ollama smoke, package installation
+and automated browser/accessibility checks before tagging. An independent
+visual/accessibility review remains valuable; no WCAG conformance claim is made.
+Unity/Unreal runtime checks and independent public-deployment review remain
+mandatory before promoting those experimental features. A local reference
+gateway is not approved for production hosting.
 
 ### Draft-branch real model CI
 
 The optional Actual Ollama acceptance workflow runs only on changes to its
-workflow, the model smoke tool or planner/narrator source on the draft
+workflow, the model smoke tool, release version or planner/narrator source on the draft
 development branch. It downloads the official Ollama v0.40.21 Linux release
 into the ephemeral runner, verifies the published SHA-256, starts a loopback
 daemon with cloud disabled, pulls the Qwen3 4B model, checks its model digest

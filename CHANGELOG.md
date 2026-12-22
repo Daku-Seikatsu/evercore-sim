@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased — platform expansion (candidate)
+## 1.0.0 — local engine (pending release gate)
+
+- Stable local contract for Python, scenario/save schemas 1–8 read compatibility, JSONL and authenticated loopback host API.
+- Real Ollama 0.40.21 / Qwen3 4B candidate acceptance: two original scenarios, exact counts and continuation, grounded dialogue without mutation.
+- Unity and Unreal adapters and public hosting remain experimental, outside the stable support contract.
+- Adds the candidate features below; final tag requires green release-version CI and package/model/browser gates.
+
+### Platform expansion
 
 - Generalized stock objectives support upper bounds and all-settlement scope, preserving the v0.9 canonical representation for defaults.
 - Population, treasury and elapsed-day objective metrics; first terminal outcome latch; optional faction levy reserves and need-based aid; multiple recipes per base role without double counting workers.

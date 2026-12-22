@@ -135,3 +135,8 @@ Browser visual acceptance remains blocked by missing real Chromium executable; a
 - Real Ollama 0.40.21 runner (run 50959003660) downloaded and verified Qwen3 4B, digest `359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7`, but failed to plan a basic world after two attempts: the unrequested systems object contained a non-resource objective with a resource identifier. The strict scenario validator correctly rejected it.
 - Fix: omit the custom-systems schema for basic requests, reject unrequested systems at compilation as well, and include it only for the systems option or explicitly named custom-resource/recipe requests. The opt-in model fixture now opts in explicitly. No scenario validation rule is relaxed.
 - Added loopback regression for unsolicited malformed systems, retry and explicit custom-resource schema. Local 139/139 passed. A fresh live model run is required before acceptance.
+
+## v1.0 local release scope and candidate real-model acceptance (2026-12-22)
+
+- Candidate b3a7ad5: [Actual Ollama acceptance](https://github.com/Daku-Seikatsu/evercore-sim/actions/runs/50960247980) succeeded on Linux with Ollama 0.40.21 and Qwen3 4B (digest 359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7). Both independent plans had the requested 3/90 and 5/150 settlement/population counts, exact deterministic continuation and grounded dialogue, with no fallback. Case times 77.5 and 112.78 seconds on that runner.
+- Stable local-engine scope approved by the maintainer; Unity, Unreal and public hosting are experimental. Final release-version CI, wheel install, model and browser/a11y scans must pass before tagging. No independent accessibility or public-deployment certification is claimed.

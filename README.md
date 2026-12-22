@@ -1,23 +1,23 @@
 # EVERCORE
 
-[![Tests](https://github.com/Daku-Seikatsu/evercore-sim/actions/workflows/test.yml/badge.svg)](https://github.com/Daku-Seikatsu/evercore-sim/actions/workflows/test.yml) · **v1.0.0rc1 candidate** · Apache-2.0
+[![Tests](https://github.com/Daku-Seikatsu/evercore-sim/actions/workflows/test.yml/badge.svg)](https://github.com/Daku-Seikatsu/evercore-sim/actions/workflows/test.yml) · **v1.0.0 · local-first** · Apache-2.0
 **Describe a world. Let it live.**
 
-Evercore is an early, open-source, headless simulation toolkit for games and interactive fiction. Its residents pursue needs, settlements experience shortages and raids, agents take on quests, and the resulting history is recorded as a causal graph. Prompt-to-World uses a local language model to turn your description into a validated scenario. The simulation then runs independently, without any AI calls, API key, or runtime dependency beyond Python.
+Evercore is an open-source, headless simulation toolkit for games and interactive fiction. Its residents pursue needs, settlements experience shortages and raids, agents take on quests, and the resulting history is recorded as a causal graph. Prompt-to-World uses a local language model to turn your description into a validated scenario. The simulation then runs independently, without any AI calls, API key, or runtime dependency beyond Python.
 
-> **v1.0.0rc1 — release candidate, not a final release.** This is not a finished RPG, a rendering engine, or a production multiplayer server. API and save schema may change before v1.
+> **v1.0 scope: local simulation engine.** Unity and Unreal adapters and public hosting are experimental and outside the stable support contract. Do not expose the local host to the internet. This is not a finished RPG or a rendering engine.
 
-## v1.0 release candidate
+## v1.0 — local simulation engine
 
-This candidate adds opt-in dynamic faction affiliation, peaceful treaties, stable authored job specialties, terminal stopping, and a transport-independent world authorization boundary. The engine remains headless/local-first. Unity and Unreal reference source, external model inference, and public deployment remain unaccepted. See [release criteria](docs/RELEASE_CANDIDATE.md).
+This version adds opt-in dynamic faction affiliation, peaceful treaties, stable authored job specialties, terminal stopping, and a transport-independent world authorization boundary. The engine remains headless/local-first. Real Ollama 0.40.21 with Qwen3 4B passed the candidate acceptance smoke. Other models and platforms are not certified. See the [support contract and release criteria](docs/RELEASE_CANDIDATE.md).
 
 ## v0.9 — platform preview
 
 EVERCORE can now host a persistent simulation for native game clients and author data-driven resources, recipes, factions, levies and objectives. The Studio includes a JSON scenario editor; use `--systems` for the CLI planner and see [Systems authoring](docs/SYSTEMS.md). The original snapshot mode remains supported. For an authenticated, versioned native integration API, use the optional journal host; see [Developer integration](docs/HOST.md). Python and Godot host clients are tested live. Unity and Unreal reference adapters still require engine-side compilation and acceptance.
 
-## Development branch: platform expansion (candidate)
+## Platform features
 
-The candidate adds resource/population/treasury/day objectives, a latched scenario outcome, shared-role recipes, faction resource reserves and aid, visual scenario authoring and stronger loopback host permissions. These are bounded preview extensions, not a complete political simulation or hosted multiplayer service. See [integration acceptance](docs/INTEGRATION_ACCEPTANCE.md).
+The engine supports resource/population/treasury/day objectives, a latched scenario outcome, shared-role recipes, faction resource reserves and aid, visual scenario authoring and stronger loopback host permissions. These are bounded preview extensions, not a complete political simulation or hosted multiplayer service. See [integration acceptance](docs/INTEGRATION_ACCEPTANCE.md).
 
 ## Live World Studio — start here
 
@@ -121,12 +121,12 @@ Nothing runs while the host is switched off; catch-up computes elapsed events wh
 
 | Capability | Status |
 |---|---|
-| Living Narratives: causal chains, grounded NPC dialogue, public reports, local evidence selection | Implemented (preview) |
-| Living Societies: ambitions, households, elections, council budgets, careers | Implemented (preview) |
-| Living Geography: terrain, pathfinding, travel, cargo escrow and exploration | Implemented (preview) |
-| Live World Studio, time controls, schematic map, NPC/quest/causal inspectors | Implemented (preview) |
-| Optional one-faction-per-settlement, adjacent food trade and bilateral trust | Implemented (preview) |
-| Prompt-to-World with optional local Ollama and offline fallback | Implemented (preview; live model inference not yet independently tested) |
+| Living Narratives: causal chains, grounded NPC dialogue, public reports, local evidence selection | Implemented locally |
+| Living Societies: ambitions, households, elections, council budgets, careers | Implemented locally |
+| Living Geography: terrain, pathfinding, travel, cargo escrow and exploration | Implemented locally |
+| Live World Studio, time controls, schematic map, NPC/quest/causal inspectors | Implemented locally; no full accessibility certification |
+| Optional one-faction-per-settlement, adjacent food trade and bilateral trust | Implemented locally |
+| Prompt-to-World with optional local Ollama and offline fallback | Implemented; real Qwen3 4B smoke verified on Linux |
 | Seeded NPCs, jobs, health, energy, courage, skills | Implemented |
 | Settlement production, consumption, spoilage, drought and road danger | Implemented |
 | Funded relief and patrol quests; claim, complete, fail, expire, cancel | Implemented |
@@ -135,10 +135,11 @@ Nothing runs while the host is switched off; catch-up computes elapsed events wh
 | Atomic SQLite snapshots, stale-write detection, offline catch-up | Implemented |
 | Python API, versioned local JSONL IPC, food-transfer intervention | Implemented |
 | Offline searchable world inspector | Implemented |
-| Validated declarative rule packs and host observation API | Implemented (preview) |
+| Validated declarative rule packs and host observation API | Implemented locally |
 | SQLite backup and schema-1 migration | Implemented |
 | Godot 4 reference client | Implemented (preview; live headless integration tested) |
-| Unity/Roblox integration, multiplayer, full political systems and wars, full GOAP, 3D world, unconstrained LLM prose | Roadmap — not implemented |
+| Unity and Unreal source adapters; public hosting | Experimental; not accepted for stable use |
+| Roblox integration, multiplayer, full political systems and wars, full GOAP, 3D world, unconstrained LLM prose | Roadmap — not implemented |
 
 ## Architecture
 

@@ -1,13 +1,12 @@
-# Continue here — v1.0.0rc1 candidate
+# Continue here — v1.0 local-engine release staging
 
-Previous platform candidate c46dea8 passed all 11 cross-platform/browser/legacy CI gates. Current branch adds optional dynamic faction affiliation and treaties, stable authored job specialties, terminal stop, isolated gateway authorization, stronger browser and Godot acceptance, package candidate and supported API documentation. See docs/QA_PLATFORM_CANDIDATE.md and docs/RELEASE_CANDIDATE.md.
+Maintainer approved a stable local-engine release on 2026-12-22. Unity and Unreal source adapters and public hosting remain experimental. Do not claim acceptance of these features.
 
-Local tests passed (132), genuine v0.9 replay exact, Godot 4.8 native acceptance passed, 10,000-agent and journal benchmark reports recorded. No runtime dependency added.
+Previous candidate b3a7ad5 passed real Ollama 0.40.21/Qwen3 4B acceptance: exact requested counts (3/90 and 5/150), exact replay and grounded dialogue. See [run](https://github.com/Daku-Seikatsu/evercore-sim/actions/runs/50960247980). Earlier Godot 4.8 native headless acceptance passed; graphical compatibility across target engines is not certified.
 
-Remaining mandatory gates:
-1. All 11 CI jobs on 87588b0 passed, including expanded browser smoke. Current follow-up adds loopback HTTPS gateway and acceptance; inspect latest CI.
-2. Independently compile Unity and Unreal reference adapters in actual named engines and execute live contract checklist. Actual Ollama inference requires a local model.
-3. Public hosting only after separate public-bound TLS/identity/operational architecture, threat model, external review, recovery and abuse tests. Gateway is a locally tested authorization and HTTPS reference, not a production service.
-4. Complete support/API compatibility review, accessibility and external integration acceptance. Keep rc1 draft; do not mark final v1.0 or production deployment until verified.
+1. Verify final release-version CI across all supported OS/Python combinations, browser and legacy journal, installed package and real-model acceptance.
+2. Tag/release only the verified revision after the gates pass; no public deployment.
+3. Promote Unity/Unreal or public hosting only after the separate acceptance gates in docs/INTEGRATION_ACCEPTANCE.md.
+4. Independent accessibility/visual review and broader model/device coverage remain follow-up work; do not claim certification.
 
-Verified local additional gates: 20/20 mixed-feature replays, Godot Studio journey and headless scene startup, packaged CLI version, and local verified-certificate HTTPS gateway acceptance.
+See docs/RELEASE_CANDIDATE.md for the supported contract and docs/QA.md for historical test results.
