@@ -49,7 +49,7 @@ class PlatformTests(unittest.TestCase):
         # Fixture has two settlements; invalid faction town should be rejected.
         raw["systems"]["factions"]=()
         with local_server([(200,{},envelope(raw))]) as (port,_):
-            p=plan_world("Two towns with 55 people",backend="ollama",port=port)
+            p=plan_world("Two towns with 55 people",backend="ollama",port=port,systems=True)
         self.assertEqual(p.scenario.systems.resources[1].key,"parts")
 
     def test_journal_replay_compaction_and_backup(self):

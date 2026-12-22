@@ -129,6 +129,22 @@ class PromptWorldTests(unittest.TestCase):
         self.assertTrue(any("Magic" in s for s in p.not_simulated))
         self.assertTrue(any("adjusted" in s for s in p.warnings))
 
+    def test_unrequested_systems_are_excluded_and_rejected(self):
+        raw=draft()
+        raw["systems"]={"resources":[{"key":"ore","title":"Ore","initial":1,"capacity":10}],
+                        "objectives":[{"key":"grow","title":"Grow","metric":"population",
+                                       "resource":"ore","threshold":100}]}
+        with local_server([(200,{},envelope(raw)),(200,{},envelope(draft()))]) as (port,requests):
+            plan=plan_world("Two settlements with 55 people",backend="ollama",port=port)
+        self.assertEqual(plan.backend,"ollama")
+        self.assertIsNone(plan.scenario.systems)
+        self.assertEqual(len(requests),2)
+        self.assertTrue(all("systems" not in request["format"]["properties"] for _,request in requests))
+        with local_server([(200,{},envelope(draft()))]) as (port,requests):
+            plan=plan_world("Two settlements with custom resources",backend="ollama",port=port)
+        self.assertTrue(requests[0][1]["format"]["properties"].get("systems"))
+        self.assertIsNotNone(plan.scenario.systems)
+
     def test_retry_and_rejection(self):
         bad=draft(); bad["towns"][1]["name"]="larch"
         with local_server([(200,{},envelope(bad)),(200,{},envelope(draft()))]) as (port,requests):

@@ -129,3 +129,9 @@ Browser visual acceptance remains blocked by missing real Chromium executable; a
 - 138/138 local tests pass. The generic disposable loopback fixture validates exactly one world advance, exact canonical digest, persisted revision and a separate validated backup. A no-op subprocess returning success fails acceptance.
 - The fixture self-tests use Python; a separate live run with the existing Godot 4.8 native smoke succeeded. This demonstrates the host fixture only, not Unity or Unreal compatibility.
 - Native tools remain unavailable in this workspace. No engine assets or credentials have been added.
+
+## Actual Ollama regression — draft scope
+
+- Real Ollama 0.40.21 runner (run 50959003660) downloaded and verified Qwen3 4B, digest `359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7`, but failed to plan a basic world after two attempts: the unrequested systems object contained a non-resource objective with a resource identifier. The strict scenario validator correctly rejected it.
+- Fix: omit the custom-systems schema for basic requests, reject unrequested systems at compilation as well, and include it only for the systems option or explicitly named custom-resource/recipe requests. The opt-in model fixture now opts in explicitly. No scenario validation rule is relaxed.
+- Added loopback regression for unsolicited malformed systems, retry and explicit custom-resource schema. Local 139/139 passed. A fresh live model run is required before acceptance.
