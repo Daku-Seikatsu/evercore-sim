@@ -41,3 +41,20 @@ PR; do not submit tokens or private worlds. The release gate remains blocked
 until the actual Unity/Unreal runtime checks, Ollama smoke, complete final CI,
 independent public-deployment review and broader visual/accessibility review are
 complete. A local reference gateway is not approved for production hosting.
+
+### Draft-branch real model CI
+
+The optional Actual Ollama acceptance workflow runs only on changes to its
+workflow, the model smoke tool or planner/narrator source on the draft
+development branch. It downloads the official Ollama v0.40.21 Linux release
+into the ephemeral runner, verifies the published SHA-256, starts a loopback
+daemon with cloud disabled, pulls the Qwen3 4B model, checks its model digest
+prefix and runs the explicit real-inference acceptance command. No secrets,
+user prompts, generated saves or model weights are committed. The workflow
+has a 30-minute limit and no offline fallback. The displayed model digest
+prefix is an identity check, not a full independently published checksum.
+
+A green job verifies real inference on that runner, release and model; it does
+not make any claim about the user's device or other models. A failed,
+cancelled or unavailable job is not acceptance. Unity, Unreal and independent
+security/visual checks remain separate gates.
