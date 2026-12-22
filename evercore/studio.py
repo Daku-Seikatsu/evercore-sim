@@ -4,6 +4,8 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 import json
 import secrets
+import socket
+import time
 import sqlite3
 import threading
 import webbrowser
@@ -189,7 +191,7 @@ class Studio:
                 except (ValueError,OSError,sqlite3.Error,ConflictError):
                     self.speed=0;self.error="Simulation paused: state limit or save conflict. Restart to load the last saved world."
 
-def make_server(studio,port=8765):
+def make_server(studio,port=8765,*,genesis=False):
     integer(port,0,65535,"port")
     token=secrets.token_urlsafe(32)
     class Handler(BaseHTTPRequestHandler):
@@ -210,27 +212,49 @@ def make_server(studio,port=8765):
             self.wfile.write(data)
         def reply(self,status,data):
             self.send_data(status,json.dumps(data,ensure_ascii=True).encode(),"application/json")
+        def reject(self,status,data):
+            # An early rejection may leave request bytes unread. Closing a socket
+            # with unread input can reset the peer on Windows before it sees the
+            # 4xx response. Send and half-close first, then discard only a small,
+            # time-bounded amount of pending TCP input. Never parse or dispatch it.
+            self.close_connection=True
+            try:
+                self.reply(status,data)
+                self.wfile.flush()
+                self.connection.shutdown(socket.SHUT_WR)
+                remaining=128*1024
+                deadline=time.monotonic()+0.25
+                while remaining:
+                    timeout=deadline-time.monotonic()
+                    if timeout<=0: break
+                    self.connection.settimeout(timeout)
+                    chunk=self.connection.recv(min(8192,remaining))
+                    if not chunk: break
+                    remaining-=len(chunk)
+            except OSError:
+                pass
         def do_GET(self):
             if not self.valid_host(): return self.reply(403,{"error":"Invalid host"})
             files={"/":("index.html","text/html; charset=utf-8"),"/studio.js":("studio.js","text/javascript; charset=utf-8"),"/studio.css":("studio.css","text/css; charset=utf-8")}
             if self.path not in files: return self.reply(404,{"error":"Not found"})
             file,mime=files[self.path]
+            if genesis: file={"index.html":"genesis.html","studio.js":"genesis.js","studio.css":"genesis.css"}[file]
             data=(ASSETS/file).read_bytes()
-            if file=="index.html": data=data.replace(b"__STUDIO_TOKEN__",token.encode())
+            if file in ("index.html","genesis.html"): data=data.replace(b"__STUDIO_TOKEN__",token.encode())
             self.send_data(200,data,mime)
         def do_POST(self):
             origin=f"http://127.0.0.1:{self.server.server_port}"
             provided=self.headers.get_all("X-Studio-Token") or []
             if not self.valid_host() or self.headers.get_all("Origin")!=[origin] or len(provided)!=1 or not secrets.compare_digest(provided[0].encode(),token.encode()):
-                return self.reply(403,{"error":"Invalid origin or token"})
-            if self.path!="/api": return self.reply(404,{"error":"Not found"})
+                return self.reject(403,{"error":"Invalid origin or token"})
+            if self.path!="/api": return self.reject(404,{"error":"Not found"})
             if self.headers.get_all("Content-Type")!=["application/json"] or self.headers.get("Transfer-Encoding") is not None:
-                return self.reply(415,{"error":"Expected JSON"})
+                return self.reject(415,{"error":"Expected JSON"})
             try:
                 lengths=self.headers.get_all("Content-Length") or []
                 if len(lengths)!=1 or not lengths[0].isascii() or not lengths[0].isdecimal():raise ValueError("Invalid content length")
                 size=int(lengths[0])
-                if not 1<=size<=MAX_BODY: return self.reply(413,{"error":"Request too large or empty"})
+                if not 1<=size<=(65536 if genesis else MAX_BODY): return self.reject(413,{"error":"Request too large or empty"})
                 def unique(pairs):
                     out={}
                     for k,v in pairs:
@@ -242,7 +266,7 @@ def make_server(studio,port=8765):
                 if len(raw)!=size:raise ValueError("Truncated body")
                 req=json.loads(raw,object_pairs_hook=unique,parse_constant=invalid)
                 self.reply(200,studio.dispatch(req))
-            except (ValueError,TypeError,RecursionError,UnicodeError): self.reply(400,{"error":"Invalid request or unavailable operation"})
+            except (ValueError,TypeError,RecursionError,UnicodeError): self.reject(400,{"error":"Invalid request or unavailable operation"})
             except (OSError,sqlite3.Error,ConflictError): self.reply(409,{"error":"Save conflict or unavailable database"})
     return HTTPServer(("127.0.0.1",port),Handler)
 

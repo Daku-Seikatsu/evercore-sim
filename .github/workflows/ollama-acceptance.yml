@@ -1,7 +1,7 @@
 name: Actual Ollama acceptance
 on:
   push:
-    branches: [development/objective-extension]
+    branches: [development/objective-extension, development/genesis-v2]
     paths:
       - '.github/workflows/ollama-acceptance.yml'
       - 'tools/ollama_acceptance.py'
@@ -9,6 +9,10 @@ on:
       - 'evercore/narrative.py'
       - 'evercore/__init__.py'
       - 'pyproject.toml'
+      - 'evercore/genesis*.py'
+      - 'evercore/studio_assets/genesis.*'
+      - 'tools/genesis_browser_smoke.py'
+      - 'tools/genesis_ollama_acceptance.py'
 permissions:
   contents: read
 jobs:
@@ -66,3 +70,6 @@ jobs:
           print("Local model digest:",digest)
           PY
           python -m tools.ollama_acceptance --model qwen3:4b --timeout 300
+          if [[ "$GITHUB_REF_NAME" == "development/genesis-v2" ]]; then
+            python -m tools.genesis_ollama_acceptance --model qwen3:4b --timeout 300
+          fi
