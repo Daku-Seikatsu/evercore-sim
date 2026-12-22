@@ -117,3 +117,9 @@ Browser visual acceptance remains blocked by missing real Chromium executable; a
 - Local regression 134/134: added actual HTTP duplicate-header, malformed length, transfer encoding and truncated-mutation tests with state/revision preservation and post-rejection recovery. HTTPS gateway, actual v0.9 journal replay and Godot 4.8 native host smoke passed.
 - Unity, Unreal and Ollama are still unavailable. This is developer-side validation, not an independent public-deployment review. The final release remains unpublished.
 - CI run 50954843339 caught a Windows Python 3.12 client-side connection abort during the malformed-header test. The server can close before consuming rejected request bodies. The fixture now sends only headers for header-only rejection cases, retaining a separate actual truncated mutation test; exact rejection status and no mutation remain required. Re-run the new commit on Windows before marking the gate passed.
+
+## v1.0.0rc1 persistent stress regression
+
+- Local 136/136 tests passed. Promoted the 32-way concurrent gateway revision test and 18 representative mixed-setting replay subcases to the automated suite. The larger manual sweep previously passed 72 cases; it remains a separate extended test.
+- The concurrency test requires one accepted action, 31 stale rejections, a single revision increment and exact restored digest. The replay test requires exact continuation after a mid-run snapshot with geography, trade, society, adventure and custom systems enabled.
+- This change adds test coverage only; it does not claim native Unity, Unreal, actual Ollama or independent deployment approval.

@@ -1,10 +1,11 @@
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
 import os
 import tempfile
 import unittest
 
-from evercore import World,Scenario,Systems,Resource,Job,Faction,Objective
+from evercore import World,Scenario,Systems,Resource,Job,Faction,Objective,plan_world
 from evercore.gateway import Gateway,Binding,hash_token,AccessDenied,RateExceeded
 from evercore.host import Host
 from evercore.journal import JournalStore
@@ -99,6 +100,48 @@ class ReleaseCandidateTests(unittest.TestCase):
             bindings=[Binding(hash_token("a"*32),"a"),Binding(hash_token("b"*32),"b")]
             with self.assertRaisesRegex(ValueError,"distinct storage"):
                 Gateway({"a":original,"b":alias},bindings)
+
+    def test_concurrent_gateway_revisions_commit_only_once(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store=JournalStore(Path(directory)/"world.db")
+            store.create(World(replace(Scenario.demo(),spatial_enabled=True,adventure_enabled=True)))
+            host=Host(store)
+            token="a"*32
+            gateway=Gateway({"world":host},[Binding(hash_token(token),"world","player")])
+            def attempt(_):
+                try:
+                    gateway.request(token,"world",{"op":"adventure_action","command":{"action":"join","actor":1}},revision=1)
+                except ConflictError:
+                    return "stale"
+                return "accepted"
+            with ThreadPoolExecutor(max_workers=16) as pool:
+                results=list(pool.map(attempt,range(32)))
+            self.assertEqual(results.count("accepted"),1)
+            self.assertEqual(results.count("stale"),31)
+            restored,revision=store.load()
+            self.assertEqual((host.revision,revision),(2,2))
+            self.assertEqual(host.world.digest(),restored.digest())
+
+    def test_mixed_profile_replay(self):
+        prompts=(
+            "An orbital space station with life support failures",
+            "A campus academy with students",
+            "A zombie outbreak with quarantine",
+            "A dystopian society with restricted trade and public competitions",
+            "A coastal metropolis with factories and commerce",
+            "A peaceful medieval farming village",
+        )
+        for prompt in prompts:
+            for seed in (0,5,11):
+                with self.subTest(prompt=prompt,seed=seed):
+                    plan=plan_world(prompt,backend="offline",seed=seed,settlements=5,population=150,systems=True)
+                    scenario=replace(plan.scenario,spatial_enabled=True,trade_enabled=True,society_enabled=True,adventure_enabled=True)
+                    original=World(scenario,seed)
+                    original.advance(90)
+                    restored=World.restore(original.snapshot())
+                    original.advance(90)
+                    restored.advance(90)
+                    self.assertEqual(original.digest(),restored.digest())
 
     def test_politics_journal_roundtrip(self):
         with tempfile.TemporaryDirectory() as path:
