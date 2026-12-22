@@ -31,3 +31,5 @@
 - Loopback HTTPS reference and ephemeral-certificate acceptance use Python standard-library TLS/HTTP and the independently installed OpenSSL CLI. No certificate, key, external service, or credential is shipped.
 
 - v1.0 release staging adds a pinned axe-core 4.10.3 automated accessibility scan (test-only, installed by CI, not vendored or shipped). It runs on disposable synthetic local worlds in a separate browser context; the existing smoke continues to enforce the normal CSP.
+
+- Genesis candidate: original generic data-only rule runtime, portable packs and local Studio. Fictional zombie and farming examples are independently authored; no assets, external source or model weights bundled.

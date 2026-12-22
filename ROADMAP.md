@@ -15,6 +15,18 @@ Our goal is a useful, testable simulation toolkit, not an impressive list of uni
 | 0.9 preview | Declarative resources/recipes/levies/objectives, native loopback host, incremental journal, scenario editor and SDK references | Live Python/Godot, recovery and replay; remote/multi-user hardening and Unity/Unreal acceptance pending |
 | 1.0 | Stable API + maintained docs and tutorials | Final local CI, real Ollama smoke, package and browser checks, documented support policy; Unity/Unreal and public hosting experimental |
 
+## Genesis development track
+
+| Phase | Implemented candidate scope |
+|---|---|
+| 1.1 | Custom entities, integer attributes, data-only mechanics DSL |
+| 1.2 | Prioritized rules, target selection, interactions, causal state changes |
+| 1.3 | Replay trial, inactive-rule report, bounded probability tuning |
+| 1.4 | Dynamic Studio authoring/inspection, portable mechanics packs |
+| 2.0 candidate | Local model compiler and independent Genesis runtime; external acceptance remains pending |
+
+See [Genesis](docs/GENESIS.md) for explicit constraints. General purpose within supported primitives does not mean arbitrary game generation.
+
 ## Sponsorship strategy
 
 1. Publish a concise demo, reproducible seeds and benchmark methodology; never promise features that do not exist.

@@ -7,6 +7,8 @@ from .systems import Systems,Resource,Job,Faction,Objective
 from .rules import RulePack, ClimateRules, EconomyRules, AgentRules, QuestRules, DemographyRules
 
 from .prompt_world import WorldPlan, plan_world
+from .genesis import GenesisWorld
+from .genesis_store import GenesisStore
 
-__version__ = "1.0.0"
-__all__ = ["WorldPlan", "plan_world", "World", "Scenario", "TownSpec", "Challenge", "Systems", "Resource", "Job", "Faction", "Objective", "WorldStore", "RulePack", "ClimateRules", "EconomyRules", "AgentRules", "QuestRules", "DemographyRules"]
+__version__ = "2.0.0"
+__all__ = ["GenesisWorld", "GenesisStore", "WorldPlan", "plan_world", "World", "Scenario", "TownSpec", "Challenge", "Systems", "Resource", "Job", "Faction", "Objective", "WorldStore", "RulePack", "ClimateRules", "EconomyRules", "AgentRules", "QuestRules", "DemographyRules"]
