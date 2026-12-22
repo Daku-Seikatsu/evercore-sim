@@ -30,8 +30,11 @@ def agents(world,after=0,limit=50,town=None,role=None,alive=None):
         raise ValueError("unknown role")
     if alive is not None and type(alive) is not bool:
         raise ValueError("alive must be boolean")
-    return _page(world.agents,after,limit,lambda a: (town is None or a.town==town)
+    page=_page(world.agents,after,limit,lambda a: (town is None or a.town==town)
         and (role is None or a.role==role) and (alive is None or a.alive==alive))
+    if world.systems and world.scenario.systems.specialties:
+        for item in page["items"]:item["specialty"]=world.systems.specialty(world.agents[item["id"]])
+    return page
 
 def quests(world,after=0,limit=50,town=None,status=None,kind=None):
     from .engine import KINDS,TERMINAL

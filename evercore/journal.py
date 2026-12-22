@@ -10,7 +10,7 @@ from .storage import WorldStore,ConflictError,MAX_SNAPSHOT
 from .scenario import integer
 from .protocol import dispatch
 
-MUTATIONS=frozenset(("advance","adventure_action","transfer_food","transfer_resource"))
+MUTATIONS=frozenset(("advance","adventure_action","transfer_food","transfer_resource","political_action"))
 MAX_TAIL=128
 MAX_COMMAND=8192
 
@@ -19,6 +19,7 @@ def command(world,request):
         raise ValueError("Unsupported journal command")
     if len(canonical(request).encode())>MAX_COMMAND:raise ValueError("Command too large")
     if request["op"]=="advance":
+        if world.systems and world.systems.stopped(world):raise ValueError("Scenario ended")
         days=integer(request.get("days",1),1,20,"days")
         if days*world.scenario.max_population>200000:raise ValueError("Tick budget exceeded")
     return dispatch(world,request)

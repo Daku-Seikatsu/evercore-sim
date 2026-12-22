@@ -69,6 +69,7 @@ class Scenario:
         data=asdict(self)
         if not self.challenges: data.pop('challenges')
         if self.systems is None:data.pop('systems')
+        else:data['systems']=self.systems.to_dict()
         for town in data['towns']:
             if not town['sector']: town.pop('sector')
         if not self.adventure_enabled: data.pop('adventure_enabled')

@@ -103,3 +103,40 @@ Browser visual acceptance remains blocked by missing real Chromium executable; a
 - Native Godot 4.8 live headless smoke passed authenticated query and revision-checked advance. Python package built; JS syntax passed. Unity and Unreal runtimes unavailable; reference source not compiled or accepted. Actual Ollama model and graphical browser still unverified.
 - Reproducible benchmark `python -m tools.journal_benchmark --days 60 --agents 1000`: 1,000 initial agents, 60 daily commits, exact same final digest. Snapshot 0.6987 s, final file 458,752 bytes, load 0.0132 s; journal 1.0905 s, final file 450,560 bytes, load/replay 0.5729 s. One local run; not a write-amplification measurement or scalability proof. Journal trades fewer full snapshot writes for replay and digest CPU, not current speedup.
 - v0.8.1 GitHub CI completed 9/9. v0.9 CI independently tracked. No production multiplayer approval.
+
+## v1.0.0rc1 release hardening follow-up
+
+- 133/133 local Python tests passed, including a new real hard-link database alias rejection regression. Verified HTTPS certificate and authority acceptance, exact actual v0.9 journal/future replay, and native Godot 4.8 host acceptance passed. JavaScript syntax check passed.
+- Browser focus retention, skip navigation, inspector pressed state and dashboard overflow checks added. The local Playwright run is blocked before browser startup by a missing executable; updated browser CI must pass before claiming browser acceptance for these changes.
+- Actual-Ollama smoke requires an installed executable and local model daemon; it reported BLOCKED in this workspace. Unity reference null input guard is not compiled or accepted here.
+- Separate independent security/operations review, full final matrix, broader visual/accessibility review, and native Unity/Unreal testing remain mandatory gates. Final stable release not approved.
+
+## v1.0.0rc1 Studio transport hardening
+
+- Previous checkpoint `f500b78`: GitHub CI run 50768897254 completed 11/11 after retrying a cancelled macOS job that had not started. This is evidence for that checkpoint, not the updated commit.
+- Local regression 134/134: added actual HTTP duplicate-header, malformed length, transfer encoding and truncated-mutation tests with state/revision preservation and post-rejection recovery. HTTPS gateway, actual v0.9 journal replay and Godot 4.8 native host smoke passed.
+- Unity, Unreal and Ollama are still unavailable. This is developer-side validation, not an independent public-deployment review. The final release remains unpublished.
+- CI run 50954843339 caught a Windows Python 3.12 client-side connection abort during the malformed-header test. The server can close before consuming rejected request bodies. The fixture now sends only headers for header-only rejection cases, retaining a separate actual truncated mutation test; exact rejection status and no mutation remain required. Re-run the new commit on Windows before marking the gate passed.
+
+## v1.0.0rc1 persistent stress regression
+
+- Local 136/136 tests passed. Promoted the 32-way concurrent gateway revision test and 18 representative mixed-setting replay subcases to the automated suite. The larger manual sweep previously passed 72 cases; it remains a separate extended test.
+- The concurrency test requires one accepted action, 31 stale rejections, a single revision increment and exact restored digest. The replay test requires exact continuation after a mid-run snapshot with geography, trade, society, adventure and custom systems enabled.
+- This change adds test coverage only; it does not claim native Unity, Unreal, actual Ollama or independent deployment approval.
+
+## v1.0.0rc1 native acceptance fixture
+
+- 138/138 local tests pass. The generic disposable loopback fixture validates exactly one world advance, exact canonical digest, persisted revision and a separate validated backup. A no-op subprocess returning success fails acceptance.
+- The fixture self-tests use Python; a separate live run with the existing Godot 4.8 native smoke succeeded. This demonstrates the host fixture only, not Unity or Unreal compatibility.
+- Native tools remain unavailable in this workspace. No engine assets or credentials have been added.
+
+## Actual Ollama regression — draft scope
+
+- Real Ollama 0.40.21 runner (run 50959003660) downloaded and verified Qwen3 4B, digest `359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7`, but failed to plan a basic world after two attempts: the unrequested systems object contained a non-resource objective with a resource identifier. The strict scenario validator correctly rejected it.
+- Fix: omit the custom-systems schema for basic requests, reject unrequested systems at compilation as well, and include it only for the systems option or explicitly named custom-resource/recipe requests. The opt-in model fixture now opts in explicitly. No scenario validation rule is relaxed.
+- Added loopback regression for unsolicited malformed systems, retry and explicit custom-resource schema. Local 139/139 passed. A fresh live model run is required before acceptance.
+
+## v1.0 local release scope and candidate real-model acceptance (2026-12-22)
+
+- Candidate b3a7ad5: [Actual Ollama acceptance](https://github.com/Daku-Seikatsu/evercore-sim/actions/runs/50960247980) succeeded on Linux with Ollama 0.40.21 and Qwen3 4B (digest 359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7). Both independent plans had the requested 3/90 and 5/150 settlement/population counts, exact deterministic continuation and grounded dialogue, with no fallback. Case times 77.5 and 112.78 seconds on that runner.
+- Stable local-engine scope approved by the maintainer; Unity, Unreal and public hosting are experimental. Final release-version CI, wheel install, model and browser/a11y scans must pass before tagging. No independent accessibility or public-deployment certification is claimed.

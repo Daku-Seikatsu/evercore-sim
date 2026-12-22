@@ -58,8 +58,10 @@ class Studio:
         if days*self.world.scenario.max_population>200_000: raise ValueError("Tick work budget exceeded")
         # Roll back in-memory state if persistence fails: reload last committed snapshot.
         try:
+            previous=self.world.day
             self.world.advance(days)
-            self.revision=self.store.save(self.world,self.revision)
+            if self.world.day!=previous:self.revision=self.store.save(self.world,self.revision)
+            if self.world.systems and self.world.systems.stopped(self.world):self.speed=0
         except Exception:
             self.speed=0
             self.world,self.revision,_=self.store.load()
@@ -195,7 +197,7 @@ def make_server(studio,port=8765):
             super().setup();self.connection.settimeout(5)
         def log_message(self,*args): pass
         def valid_host(self):
-            return self.headers.get("Host")==f"127.0.0.1:{self.server.server_port}"
+            return self.headers.get_all("Host")==[f"127.0.0.1:{self.server.server_port}"]
         def send_data(self,status,data,mime):
             self.send_response(status)
             self.send_header("Content-Type",mime)
@@ -218,14 +220,16 @@ def make_server(studio,port=8765):
             self.send_data(200,data,mime)
         def do_POST(self):
             origin=f"http://127.0.0.1:{self.server.server_port}"
-            provided=self.headers.get("X-Studio-Token","")
-            if not self.valid_host() or self.headers.get("Origin")!=origin or not secrets.compare_digest(provided.encode(),token.encode()):
+            provided=self.headers.get_all("X-Studio-Token") or []
+            if not self.valid_host() or self.headers.get_all("Origin")!=[origin] or len(provided)!=1 or not secrets.compare_digest(provided[0].encode(),token.encode()):
                 return self.reply(403,{"error":"Invalid origin or token"})
             if self.path!="/api": return self.reply(404,{"error":"Not found"})
-            if self.headers.get("Content-Type")!="application/json" or self.headers.get("Transfer-Encoding"):
+            if self.headers.get_all("Content-Type")!=["application/json"] or self.headers.get("Transfer-Encoding") is not None:
                 return self.reply(415,{"error":"Expected JSON"})
             try:
-                size=int(self.headers.get("Content-Length","0"))
+                lengths=self.headers.get_all("Content-Length") or []
+                if len(lengths)!=1 or not lengths[0].isascii() or not lengths[0].isdecimal():raise ValueError("Invalid content length")
+                size=int(lengths[0])
                 if not 1<=size<=MAX_BODY: return self.reply(413,{"error":"Request too large or empty"})
                 def unique(pairs):
                     out={}
@@ -234,7 +238,9 @@ def make_server(studio,port=8765):
                         out[k]=v
                     return out
                 def invalid(_): raise ValueError("Non-finite number")
-                req=json.loads(self.rfile.read(size),object_pairs_hook=unique,parse_constant=invalid)
+                raw=self.rfile.read(size)
+                if len(raw)!=size:raise ValueError("Truncated body")
+                req=json.loads(raw,object_pairs_hook=unique,parse_constant=invalid)
                 self.reply(200,studio.dispatch(req))
             except (ValueError,TypeError,RecursionError,UnicodeError): self.reply(400,{"error":"Invalid request or unavailable operation"})
             except (OSError,sqlite3.Error,ConflictError): self.reply(409,{"error":"Save conflict or unavailable database"})

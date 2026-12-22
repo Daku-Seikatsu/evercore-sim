@@ -39,9 +39,10 @@ class WorldStore:
     @staticmethod
     def _encode(world):
         payload = canonical(world.snapshot())
-        if len(payload.encode()) > MAX_SNAPSHOT:
+        encoded=payload.encode()
+        if len(encoded) > MAX_SNAPSHOT:
             raise ValueError("snapshot exceeds size limit")
-        return payload, hashlib.sha256(payload.encode()).hexdigest()
+        return payload, hashlib.sha256(encoded).hexdigest()
     def load(self):
         if not self.path.is_file():
             raise FileNotFoundError(self.path)

@@ -1,5 +1,6 @@
 """Authenticated single-writer loopback integration service (preview)."""
 import json,os,secrets,threading,time,sqlite3
+from collections import deque
 from http.server import BaseHTTPRequestHandler,HTTPServer
 from .journal import JournalStore,MUTATIONS,MAX_COMMAND
 from .protocol import dispatch
@@ -29,30 +30,48 @@ class Host:
     def health(self):
         with self.lock:return {"version":API_VERSION,"revision":self.revision,"day":self.world.day,"commands":self.commands,"uptime_seconds":int(time.monotonic()-self.started),"error":self.last_error}
 
-def make_server(host,token,port=8766):
-    integer(port,0,65535,"port")
-    if not isinstance(token,str) or not 32<=len(token)<=256 or not token.isascii() or not token.isalnum():raise ValueError("Host token must be 32–256 ASCII alphanumeric characters")
+def make_server(host,token,port=8766,*,read_token=None,requests_per_minute=120):
+    integer(port,0,65535,"port");integer(requests_per_minute,1,3600,"request rate")
+    def valid_token(value):return isinstance(value,str) and 32<=len(value)<=256 and value.isascii() and value.isalnum()
+    if not valid_token(token) or (read_token is not None and (not valid_token(read_token) or secrets.compare_digest(token,read_token))):raise ValueError("Host tokens must be distinct 32–256 ASCII alphanumeric characters")
+    buckets={role:deque() for role in ('writer','reader')}
     class Handler(BaseHTTPRequestHandler):
         def setup(self):
             super().setup();self.connection.settimeout(5)
         def log_message(self,*args):pass
         def reply(self,status,payload):
             data=json.dumps(payload,ensure_ascii=True,allow_nan=False).encode()
+            if len(data)>16*1024*1024:status,data=413,b'{"error":"Response too large"}'
             self.send_response(status);self.send_header("Content-Type","application/json");self.send_header("Content-Length",str(len(data)));self.send_header("Cache-Control","no-store");self.send_header("X-Content-Type-Options","nosniff");self.end_headers();self.wfile.write(data)
         def authorized(self):
-            if self.headers.get("Host")!=f"127.0.0.1:{self.server.server_port}" or self.headers.get("Origin") is not None:return False
-            value=self.headers.get("Authorization","")
-            return secrets.compare_digest(value.encode(),("Bearer "+token).encode())
+            if self.headers.get_all("Host")!=[f"127.0.0.1:{self.server.server_port}"] or self.headers.get("Origin") is not None:return None
+            values=self.headers.get_all("Authorization") or []
+            if len(values)!=1:return None
+            value=values[0].encode()
+            if secrets.compare_digest(value,("Bearer "+token).encode()):return "writer"
+            if read_token is not None and secrets.compare_digest(value,("Bearer "+read_token).encode()):return "reader"
+            return None
+        def permit(self,write=False):
+            role=self.authorized()
+            if not role or (write and role!="writer"):
+                self.reply(403,{"error":"Forbidden"});return False
+            q=buckets[role];now=time.monotonic()
+            while q and now-q[0]>=60:q.popleft()
+            if len(q)>=requests_per_minute:
+                self.reply(429,{"error":"Request rate exceeded"});return False
+            q.append(now);return True
         def do_GET(self):
-            if not self.authorized():return self.reply(403,{"error":"Forbidden"})
+            if not self.permit():return
             if self.path!="/v1/health":return self.reply(404,{"error":"Not found"})
             self.reply(200,host.health())
         def do_POST(self):
-            if not self.authorized():return self.reply(403,{"error":"Forbidden"})
+            if not self.permit(write=self.path=="/v1/command"):return
             if self.path not in ("/v1/query","/v1/command"):return self.reply(404,{"error":"Not found"})
-            if self.headers.get("Transfer-Encoding") or self.headers.get("Content-Type")!="application/json":return self.reply(415,{"error":"Expected JSON"})
+            if self.headers.get("Transfer-Encoding") is not None or self.headers.get_all("Content-Type")!=["application/json"]:return self.reply(415,{"error":"Expected JSON"})
             try:
-                size=int(self.headers.get("Content-Length","0"))
+                lengths=self.headers.get_all("Content-Length") or []
+                if len(lengths)!=1 or not lengths[0].isascii() or not lengths[0].isdecimal():raise ValueError("Invalid content length")
+                size=int(lengths[0])
                 if not 1<=size<=MAX_COMMAND:return self.reply(413,{"error":"Invalid request size"})
                 def unique(pairs):
                     d={}
@@ -61,7 +80,9 @@ def make_server(host,token,port=8766):
                         d[k]=v
                     return d
                 def invalid(_):raise ValueError("nonfinite")
-                body=json.loads(self.rfile.read(size),object_pairs_hook=unique,parse_constant=invalid)
+                raw=self.rfile.read(size)
+                if len(raw)!=size:raise ValueError("Truncated body")
+                body=json.loads(raw,object_pairs_hook=unique,parse_constant=invalid)
                 if self.path=="/v1/query":result=host.query(body)
                 else:
                     if not isinstance(body,dict) or set(body)!={"revision","command"}:raise ValueError("Invalid command envelope")
@@ -76,14 +97,15 @@ def launch(path,port=8766,seconds_per_day=0,backup_dir=None,backup_every=300,che
     integer(seconds_per_day,0,86400,"seconds per day");integer(backup_every,10,86400,"backup interval")
     token=os.environ.get("EVERCORE_HOST_TOKEN","")
     host=Host(JournalStore(path,checkpoint_interval));stop=threading.Event()
-    with make_server(host,token,port) as server:
+    with make_server(host,token,port,read_token=os.environ.get("EVERCORE_HOST_READ_TOKEN") or None) as server:
         def work():
             tick=time.monotonic()+seconds_per_day;backup=time.monotonic()+backup_every;created=[]
             while not stop.wait(.25):
                 try:
                     now=time.monotonic()
                     if seconds_per_day and now>=tick:
-                        with host.lock:host.mutate(host.revision,{"op":"advance","days":1})
+                        with host.lock:
+                            if not host.world.systems or not host.world.systems.stopped(host.world):host.mutate(host.revision,{"op":"advance","days":1})
                         tick=now+seconds_per_day
                     if backup_dir and now>=backup:
                         from pathlib import Path

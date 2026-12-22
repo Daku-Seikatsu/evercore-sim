@@ -13,7 +13,7 @@ Our goal is a useful, testable simulation toolkit, not an impressive list of uni
 | 0.7 preview | Living Adventures: playable resident, journey, inventory, combat, quest competition; Godot demo and typed client | Headless SDK integration and HTTP tests; independent graphical playtest still needed |
 | 0.8 preview | Living Narratives: causal arcs, NPC dialogue, grounded public reports, optional local evidence selection | Read-only replay, controlled local model transport, independent model and browser acceptance still needed |
 | 0.9 preview | Declarative resources/recipes/levies/objectives, native loopback host, incremental journal, scenario editor and SDK references | Live Python/Godot, recovery and replay; remote/multi-user hardening and Unity/Unreal acceptance pending |
-| 1.0 | Stable API + maintained docs and tutorials | Independent integrations, remote deployment review, documented support policy |
+| 1.0 | Stable API + maintained docs and tutorials | Final local CI, real Ollama smoke, package and browser checks, documented support policy; Unity/Unreal and public hosting experimental |
 
 ## Sponsorship strategy
 

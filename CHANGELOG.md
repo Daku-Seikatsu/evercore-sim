@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.0 — local engine (pending release gate)
+
+- Stable local contract for Python, scenario/save schemas 1–8 read compatibility, JSONL and authenticated loopback host API.
+- Real Ollama 0.40.21 / Qwen3 4B candidate acceptance: two original scenarios, exact counts and continuation, grounded dialogue without mutation.
+- Unity and Unreal adapters and public hosting remain experimental, outside the stable support contract.
+- Adds the candidate features below; final tag requires green release-version CI and package/model/browser gates.
+
+### Platform expansion
+
+- Generalized stock objectives support upper bounds and all-settlement scope, preserving the v0.9 canonical representation for defaults.
+- Population, treasury and elapsed-day objective metrics; first terminal outcome latch; optional faction levy reserves and need-based aid; multiple recipes per base role without double counting workers.
+- Visual scenario form linked to validated JSON; native Unity/Unreal status and advance helpers (uncompiled); optional read-only host token and bounded request budget.
+- Representative systems-enabled journal benchmark and browser smoke script, expanded regression and replay tests. CI validation required before merge.
+
 ## 0.9.0 — Platform preview
 
 - Data-only custom resources, job recipes, factions and periodic resource levies, and latched stockpile objectives; optional prompt authoring, validated JSON editor and export.
@@ -79,3 +93,11 @@
 - SQLite snapshots with revision CAS and elapsed-time catch-up.
 - CLI, local JSONL and validated host food transfer.
 - Offline HTML world inspector, examples and automated tests.
+
+## 1.0.0rc1 (development candidate)
+- Opt-in dynamic faction affiliation and trusted treaty actions, stable custom recipe specialties, causal treaty assistance, and terminal stop policy.
+- Dedicated-world gateway authorization with observer/player isolation and request budgets; optional loopback HTTPS reference with verified-certificate smoke.
+- Expanded regression, Godot host, browser and actual legacy journal acceptance; candidate package/version and documented supported local API boundary. Final production readiness remains gated.
+- Follow-up release hardening: reject hard-linked database aliases in scoped gateway configuration; preserve Studio keyboard focus and resident/travel selection across live refresh; accessible navigation, state and mobile controls; reject null/empty Unity reference requests.
+- Extended browser acceptance checks and optional actual-Ollama smoke; engine runtime and independent deployment acceptance remain required.
+- Align Studio loopback HTTP header and body framing validation with the native host: reject ambiguous duplicate authority/authentication, media type and length headers, any transfer encoding and incomplete bodies before dispatch.

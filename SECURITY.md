@@ -31,3 +31,17 @@ v0.8.1 custom incident templates are data-only; strict bounded fields, allowlist
 ### v0.9 preview host
 
 Native host binds loopback only, rejects Origin and unexpected Host, requires constant-time token comparison and typed bounded JSON, and separates read queries from trusted mutation commands. Mutations require revision CAS and deterministic replay; backup destinations are operator-chosen local paths and no API exposes file access. Journal digests detect accidental corruption, not malicious database rewrites. Tokens are process environment values, not logged or persisted; use a trusted server process, never a shipped untrusted game client. There is no user-level authz, HTTPS, remote deployment, multi-world isolation or distributed locking. Production multiplayer remains a NO-GO. Unity and Unreal source scaffolds require target-engine compile/security verification. Custom systems validate resource references, stock bounds, role bindings, unique faction membership and objective links; no code execution.
+
+### Development candidate hardening
+
+Optional read-only credential, per-role bounded authenticated request budget, duplicate Host/Authorization/Content-Type/Content-Length rejection, no transfer encodings, complete bounded request read and capped JSON response. Scope remains one trusted local world. The reader can observe fictional world state; not a privacy/tenant boundary. Use distinct random credentials and OS file permissions. The default authenticated limit is 120 requests per role per minute, and is not a network DDoS defense. Internet exposure remains prohibited.
+
+### v1 release candidate
+Transport-independent gateway authorization binds a hashed high-entropy token to exactly one configured world; separate storage paths are enforced, observers cannot mutate, and dedicated players can only issue avatar actions. Rate budgets are bounded per principal. This is application logic for an independently trusted server, not a public service or a general authentication provider. No TLS termination, account lifecycle, external deployment, or shared-player authorization is certified. Terminal stop and political commands are validated and journaled; opt-in political events are replay-checked.
+
+The optional HTTPS gateway reference accepts operator-provided certificate/key, binds only 127.0.0.1, requires TLS 1.2 or higher, rejects unexpected Host or Origin and duplicate/security-sensitive headers, has bounded JSON bodies/responses and per-principal limits. The ephemeral-certificate acceptance script verifies these paths locally. It is not internet hardened (connection-level denial of service, account lifecycle, deployment isolation and operational review remain outstanding).
+
+Gateway configuration rejects storage aliases, including hard links when the
+filesystem supplies stable file identifiers. Operators must also prohibit
+post-configuration database replacement, use isolated directories and processes,
+and protect backup files; startup alias validation is not OS-level isolation.
