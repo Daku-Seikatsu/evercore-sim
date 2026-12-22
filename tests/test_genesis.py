@@ -68,6 +68,10 @@ class GenesisTests(unittest.TestCase):
             self.assertEqual(result["backend"],"ollama")
             self.assertEqual(result["pack"],novel())
             self.assertIn("format",json.loads(chat.call_args.args[0]))
+        with patch("evercore.genesis_planner.OllamaPlanner._chat",side_effect=[{"bad":1},novel()]) as chat:
+            self.assertEqual(plan("Crystal weavers")["pack"],novel())
+            correction=json.loads(json.loads(chat.call_args.args[0])["messages"][1]["content"])
+            self.assertIn("Invalid mechanics pack fields",correction["correction"])
         with patch("evercore.genesis_planner.OllamaPlanner._chat",return_value={"bad":1}) as chat:
             with self.assertRaises(ValueError):plan("Zombie world")
             self.assertEqual(chat.call_count,2)
