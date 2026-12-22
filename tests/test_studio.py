@@ -95,13 +95,15 @@ class StudioTests(unittest.TestCase):
                     ("X-Studio-Token","bad",403),("Content-Type","text/plain",415),
                     ("Transfer-Encoding","",415),("Content-Length",str(len(body)),400),
                 ):
-                    with self.subTest(header=header):self.assertEqual(send(base+[(header,value)]),expected)
+                    # Malformed headers alone must be rejected; don't race the early
+                    # server close by sending an unread body on Windows TCP.
+                    with self.subTest(header=header):self.assertEqual(send(base+[(header,value)],b""),expected)
                 bad_lengths=("+14","1_4","", " 14 ")
                 for length in bad_lengths:
                     # HTTP header readers can strip leading whitespace but not trailing whitespace.
                     with self.subTest(length=length):
                         headers=[(k,v) for k,v in base if k!="Content-Length"]+[("Content-Length",length)]
-                        self.assertEqual(send(headers),400)
+                        self.assertEqual(send(headers,b""),400)
                 self.assertEqual(studio.revision,0)
                 self.assertIsNone(studio.world)
                 self.assertEqual(send(base),200)
