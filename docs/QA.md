@@ -123,3 +123,9 @@ Browser visual acceptance remains blocked by missing real Chromium executable; a
 - Local 136/136 tests passed. Promoted the 32-way concurrent gateway revision test and 18 representative mixed-setting replay subcases to the automated suite. The larger manual sweep previously passed 72 cases; it remains a separate extended test.
 - The concurrency test requires one accepted action, 31 stale rejections, a single revision increment and exact restored digest. The replay test requires exact continuation after a mid-run snapshot with geography, trade, society, adventure and custom systems enabled.
 - This change adds test coverage only; it does not claim native Unity, Unreal, actual Ollama or independent deployment approval.
+
+## v1.0.0rc1 native acceptance fixture
+
+- 138/138 local tests pass. The generic disposable loopback fixture validates exactly one world advance, exact canonical digest, persisted revision and a separate validated backup. A no-op subprocess returning success fails acceptance.
+- The fixture self-tests use Python; a separate live run with the existing Godot 4.8 native smoke succeeded. This demonstrates the host fixture only, not Unity or Unreal compatibility.
+- Native tools remain unavailable in this workspace. No engine assets or credentials have been added.

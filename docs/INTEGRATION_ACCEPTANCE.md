@@ -58,3 +58,27 @@ A green job verifies real inference on that runner, release and model; it does
 not make any claim about the user's device or other models. A failed,
 cancelled or unavailable job is not acceptance. Unity, Unreal and independent
 security/visual checks remain separate gates.
+
+### Disposable native-client fixture
+
+After compilation, invoke a trusted Unity or Unreal smoke test executable
+through the host fixture:
+
+    python -m tools.native_acceptance --timeout 180 -- path-to-native-smoke-executable
+
+The subprocess receives `EVERCORE_HOST_PORT`, `EVERCORE_HOST_TOKEN` and
+`EVERCORE_HOST_READ_TOKEN` through its child process environment. If a
+command-line port is needed, include the exact argument `@PORT@`, which the
+fixture replaces with the actual ephemeral port. Do not log these credentials.
+The client must query status, advance one day, reject stale and reader commands
+and exit nonzero if any expected result fails. The fixture independently
+requires exactly one mutation, the expected canonical world digest, revision 2,
+day 1 and a validated backup. A no-op command returning zero cannot pass.
+
+This helper launches only the explicitly supplied trusted local command; no
+shell is used, and the disposable host never binds externally. It does not
+prove that the supplied executable is Unity or Unreal, that it exercised all
+client-side checks, or that a graphical test occurred. Record the actual
+engine/build/version and the separate acceptance evidence. The Python fixture
+self-test and Godot smoke establish fixture correctness, not native acceptance
+for Unity or Unreal.
