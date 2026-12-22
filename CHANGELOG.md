@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add the [Salt Meadows scenario](examples/salt-meadows.json) and [Short Granaries rule pack](examples/rules/short-granaries.json) to compare five days of food storage with the Balanced default of twenty.
+
 ## 1.0.0 — local engine (pending release gate)
 
 - Stable local contract for Python, scenario/save schemas 1–8 read compatibility, JSONL and authenticated loopback host API.

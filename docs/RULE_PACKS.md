@@ -42,3 +42,46 @@ Schema 1 saves contain implicit default settings; the schema-2 reader uses Balan
 ## Compare outcomes
 
 The supplied Harsh Frontier and Peaceful Homestead packs are intentionally different, not objectively better or calibrated to realistic demographics. Reproduce a result using the same configuration, engine/runtime and seed. Report seed, days, rule pack and scenario when opening an issue.
+
+### Salt Meadows: compare five and twenty days of storage
+
+The original [Salt Meadows scenario](../examples/salt-meadows.json) has two
+settlements with food for 20 days and disables drought and raids. Compare its
+Balanced defaults with [Short Granaries](../examples/rules/short-granaries.json),
+which changes only the warehouse limit to five days of food per resident.
+From the repository root, use two new database paths and seed 42:
+
+```sh
+(
+  set -e
+  python -m evercore validate-scenario examples/salt-meadows.json
+  python -m evercore validate-scenario examples/salt-meadows.json --rules examples/rules/short-granaries.json
+  python -m evercore init balanced.db --scenario examples/salt-meadows.json --seed 42
+  python -m evercore init short.db --scenario examples/salt-meadows.json --seed 42 --rules examples/rules/short-granaries.json
+  python -m evercore run balanced.db --days 1
+  python -m evercore run short.db --days 1
+  python -m evercore status balanced.db
+  python -m evercore status short.db
+  python -m evercore run balanced.db --days 44
+  python -m evercore run short.db --days 44
+  python -m evercore status balanced.db
+  python -m evercore status short.db
+)
+```
+
+If either database could not be created, choose fresh paths before rerunning
+the example. The subshell stops at the failed command.
+
+In repeated runs, the food stocks were:
+
+| Day | Balanced (Brinewick, Reed Loft) | Short Granaries (Brinewick, Reed Loft) |
+|---|---:|---:|
+| 0 | 200, 300 | 200, 300 |
+| 1 | 190, 285 | 40, 60 |
+| 45 | 180, 270 | 30, 45 |
+
+Both worlds start with the same stocks. During the work-and-feed phase, the
+engine caps food before residents consume it. The five-day limit therefore
+leaves smaller reserves after the first day and at the final checkpoint. Both
+populations stayed at 10 and 15 on day 45. These are measurements for this seed
+and scenario, not general predictions. Do not commit the generated databases.
