@@ -132,7 +132,10 @@ class GenesisTests(unittest.TestCase):
                     headers={"Origin":origin,"X-Studio-Token":token,"Content-Type":"application/json"}
                     status,_=request("POST","/api",'{"op":"state"}',headers);self.assertEqual(status,200)
                     status,_=request("POST","/api",'{"op":"state"}',{**headers,"Origin":"https://example.com"});self.assertEqual(status,403)
-                    status,_=request("POST","/api",'{"op":"state"}',{**headers,"X-Studio-Token":"wrong"});self.assertEqual(status,403)
+                    # Repeated complete unauthorized POSTs must deliver the 403
+                    # response, not reset the TCP connection before delivery.
+                    for _ in range(12):
+                        status,_=request("POST","/api",'{"op":"state"}',{**headers,"X-Studio-Token":"wrong"});self.assertEqual(status,403)
                     status,_=request("POST","/api",'{"op":"state","op":"create"}',headers);self.assertEqual(status,400)
                     status,_=request("POST","/api",'{"op":"state","extra":NaN}',headers);self.assertEqual(status,400)
                     status,_=request("GET","/../genesis.py");self.assertEqual(status,404)
