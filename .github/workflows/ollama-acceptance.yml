@@ -10,6 +10,8 @@ on:
       - 'evercore/__init__.py'
       - 'pyproject.toml'
       - 'evercore/genesis*.py'
+      - 'evercore/studio_assets/genesis.*'
+      - 'tools/genesis_browser_smoke.py'
       - 'tools/genesis_ollama_acceptance.py'
 permissions:
   contents: read

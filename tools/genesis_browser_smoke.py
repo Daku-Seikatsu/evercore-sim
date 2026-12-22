@@ -46,6 +46,8 @@ def main():
                     expect(page.locator("#day")).to_contain_text("Day 1")
                     page.locator("#entities button").first.click()
                     expect(page.locator("#detail")).to_contain_text('"attrs"')
+                    page.locator("#rules").focus()
+                    expect(page.locator("#rules")).to_be_focused()
                     scan("Genesis dashboard desktop")
                     page.set_viewport_size({"width":390,"height":844})
                     scan("Genesis dashboard mobile")
