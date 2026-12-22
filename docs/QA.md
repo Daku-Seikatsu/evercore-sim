@@ -110,3 +110,9 @@ Browser visual acceptance remains blocked by missing real Chromium executable; a
 - Browser focus retention, skip navigation, inspector pressed state and dashboard overflow checks added. The local Playwright run is blocked before browser startup by a missing executable; updated browser CI must pass before claiming browser acceptance for these changes.
 - Actual-Ollama smoke requires an installed executable and local model daemon; it reported BLOCKED in this workspace. Unity reference null input guard is not compiled or accepted here.
 - Separate independent security/operations review, full final matrix, broader visual/accessibility review, and native Unity/Unreal testing remain mandatory gates. Final stable release not approved.
+
+## v1.0.0rc1 Studio transport hardening
+
+- Previous checkpoint `f500b78`: GitHub CI run 50768897254 completed 11/11 after retrying a cancelled macOS job that had not started. This is evidence for that checkpoint, not the updated commit.
+- Local regression 134/134: added actual HTTP duplicate-header, malformed length, transfer encoding and truncated-mutation tests with state/revision preservation and post-rejection recovery. HTTPS gateway, actual v0.9 journal replay and Godot 4.8 native host smoke passed.
+- Unity, Unreal and Ollama are still unavailable. This is developer-side validation, not an independent public-deployment review. The final release remains unpublished.

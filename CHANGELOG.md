@@ -93,3 +93,4 @@
 - Expanded regression, Godot host, browser and actual legacy journal acceptance; candidate package/version and documented supported local API boundary. Final production readiness remains gated.
 - Follow-up release hardening: reject hard-linked database aliases in scoped gateway configuration; preserve Studio keyboard focus and resident/travel selection across live refresh; accessible navigation, state and mobile controls; reject null/empty Unity reference requests.
 - Extended browser acceptance checks and optional actual-Ollama smoke; engine runtime and independent deployment acceptance remain required.
+- Align Studio loopback HTTP header and body framing validation with the native host: reject ambiguous duplicate authority/authentication, media type and length headers, any transfer encoding and incomplete bodies before dispatch.

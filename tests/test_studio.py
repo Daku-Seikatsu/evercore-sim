@@ -5,6 +5,7 @@ import http.client
 import json
 from pathlib import Path
 import re
+import socket
 import tempfile
 import threading
 import time
@@ -70,6 +71,55 @@ def request(port,method,path="/api",body=None,headers=None):
     finally: c.close()
 
 class StudioTests(unittest.TestCase):
+    def test_reject_ambiguous_http_headers_and_framing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            studio=Studio(Path(tmp)/"world.db")
+            with server(studio) as port:
+                _,_,html=request(port,"GET","/")
+                token=re.search(rb'name="studio-token" content="([^"]+)"',html).group(1).decode()
+                origin=f"http://127.0.0.1:{port}"
+                body=b'{"op":"state"}'
+                base=[("Host",f"127.0.0.1:{port}"),("Origin",origin),("X-Studio-Token",token),
+                      ("Content-Type","application/json"),("Content-Length",str(len(body)))]
+                def send(headers,payload=body):
+                    c=http.client.HTTPConnection("127.0.0.1",port,timeout=5)
+                    try:
+                        c.putrequest("POST","/api",skip_host=True)
+                        for name,value in headers:c.putheader(name,value)
+                        c.endheaders(payload)
+                        with c.getresponse() as response:return response.status
+                    finally:c.close()
+                self.assertEqual(send(base),200)
+                for header,value,expected in (
+                    ("Host","other.invalid",403),("Origin","https://other.invalid",403),
+                    ("X-Studio-Token","bad",403),("Content-Type","text/plain",415),
+                    ("Transfer-Encoding","",415),("Content-Length",str(len(body)),400),
+                ):
+                    with self.subTest(header=header):self.assertEqual(send(base+[(header,value)]),expected)
+                bad_lengths=("+14","1_4","", " 14 ")
+                for length in bad_lengths:
+                    # HTTP header readers can strip leading whitespace but not trailing whitespace.
+                    with self.subTest(length=length):
+                        headers=[(k,v) for k,v in base if k!="Content-Length"]+[("Content-Length",length)]
+                        self.assertEqual(send(headers),400)
+                self.assertEqual(studio.revision,0)
+                self.assertIsNone(studio.world)
+                self.assertEqual(send(base),200)
+                # A valid JSON mutation in a truncated HTTP body must not execute.
+                studio.dispatch({"op":"create_scenario","scenario":Scenario.demo().to_dict(),"seed":42})
+                mutation=b'{"op":"step","days":1}'
+                headers=[(k,v) for k,v in base if k!="Content-Length"]
+                headers.append(("Content-Length",str(len(mutation)+1)))
+                raw=("POST /api HTTP/1.0\r\n"+"".join(f"{k}: {v}\r\n" for k,v in headers)+"\r\n").encode()+mutation
+                with socket.create_connection(("127.0.0.1",port),timeout=5) as c:
+                    c.sendall(raw)
+                    c.shutdown(socket.SHUT_WR)
+                    with c.makefile("rb") as response:
+                        self.assertEqual(response.readline().split()[1],b"400")
+                self.assertEqual(studio.world.day,0)
+                self.assertEqual(studio.revision,1)
+                self.assertEqual(send(base),200)
+
     def test_live_http_workflow_and_security(self):
         with tempfile.TemporaryDirectory() as tmp:
             path=Path(tmp)/"world.db";s=Studio(path)
