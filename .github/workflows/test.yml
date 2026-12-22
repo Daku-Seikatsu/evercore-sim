@@ -52,10 +52,12 @@ jobs:
           python -m pip install playwright==1.51.0
           python -m playwright install --with-deps chromium
           python -m tools.studio_browser_smoke
+          python -m tools.genesis_browser_smoke
       - name: Automated accessibility checks (test-only dependency)
         run: |
           npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/evercore-a11y" axe-core@4.10.3
           python -m tools.studio_accessibility --axe-script "$RUNNER_TEMP/evercore-a11y/node_modules/axe-core/axe.min.js"
+          python -m tools.genesis_browser_smoke --axe-script "$RUNNER_TEMP/evercore-a11y/node_modules/axe-core/axe.min.js"
   package:
     runs-on: ubuntu-24.04
     steps:
@@ -72,4 +74,4 @@ jobs:
           "$RUNNER_TEMP/installed/bin/pip" install --no-deps "$RUNNER_TEMP"/wheels/*.whl
           cd "$RUNNER_TEMP"
           "$RUNNER_TEMP/installed/bin/evercore" --version
-          "$RUNNER_TEMP/installed/bin/python" -c 'from importlib.metadata import version; from importlib.resources import files; import evercore; assert version("evercore-sim") == evercore.__version__ == "1.0.0"; assert all(files("evercore").joinpath("studio_assets", name).is_file() for name in ("index.html", "studio.css", "studio.js"))'
+          "$RUNNER_TEMP/installed/bin/python" -c 'from importlib.metadata import version; from importlib.resources import files; import evercore; assert version("evercore-sim") == evercore.__version__ == "2.0.0"; assert all(files("evercore").joinpath("studio_assets", name).is_file() for name in ("index.html", "studio.css", "studio.js", "genesis.html", "genesis.css", "genesis.js"))'

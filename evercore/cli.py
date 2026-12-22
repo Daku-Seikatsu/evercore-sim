@@ -59,6 +59,10 @@ def _prompt_command(a):
     return result
 
 def main(argv=None):
+    args=sys.argv[1:] if argv is None else list(argv)
+    if args and args[0]=="genesis":
+        from .genesis_cli import main as genesis_main
+        return genesis_main(args[1:])
     p=argparse.ArgumentParser(prog="evercore",description="Describe a world. Let it live. Prompt-to-World with local AI.")
     p.add_argument("--version",action="version",version=__version__)
     sub=p.add_subparsers(dest="command",required=True)

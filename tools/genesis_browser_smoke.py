@@ -1,0 +1,60 @@
+"""Live Chromium acceptance for Genesis generation, editor, and persistence."""
+import argparse
+import json
+from pathlib import Path
+import tempfile
+import threading
+from evercore.genesis_studio import GenesisStudio
+from evercore.studio import make_server
+
+def main():
+    parser=argparse.ArgumentParser();parser.add_argument("--axe-script",type=Path);args=parser.parse_args()
+    from playwright.sync_api import sync_playwright,expect
+    violations=[]
+    with tempfile.TemporaryDirectory() as d:
+        studio=GenesisStudio(Path(d)/"genesis.db")
+        with make_server(studio,0,genesis=True) as server:
+            thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
+            try:
+                with sync_playwright() as p:
+                    browser=p.chromium.launch()
+                    page=browser.new_page(viewport={"width":1200,"height":900},bypass_csp=bool(args.axe_script))
+                    errors=[];page.on("pageerror",lambda e:errors.append(str(e)))
+                    page.goto(f"http://127.0.0.1:{server.server_port}/")
+                    def scan(label):
+                        if not args.axe_script:return
+                        page.add_script_tag(path=str(args.axe_script.resolve()))
+                        report=page.evaluate("""async () => { const r=await axe.run(document,{runOnly:{type:"tag",values:["wcag2a","wcag2aa","wcag21a","wcag21aa"]}}); return {passes:r.passes.length,incomplete:r.incomplete.map(x=>x.id),violations:r.violations.map(x=>({id:x.id,nodes:x.nodes.map(n=>({target:n.target,summary:n.failureSummary}))}))}; }""")
+                        print(label,json.dumps(report),flush=True)
+                        assert report["passes"],"Empty axe result"
+                        violations.extend(report["violations"])
+                    scan("Genesis creator desktop")
+                    page.get_by_role("button",name="Generate mechanics").click()
+                    expect(page.locator("#pack")).not_to_have_value("",timeout=15000)
+                    page.get_by_role("button",name="Open visual editor").click()
+                    expect(page.locator("#editor")).to_contain_text("Entity types")
+                    page.get_by_text("Entity types",exact=True).click()
+                    scan("Genesis editor desktop")
+                    page.set_viewport_size({"width":390,"height":844})
+                    scan("Genesis editor mobile")
+                    page.set_viewport_size({"width":1200,"height":900})
+                    page.get_by_role("button",name="Run 10-day trial").click()
+                    expect(page.locator("#result")).to_contain_text("exact_replay",timeout=30000)
+                    page.get_by_role("button",name="Create world").click()
+                    expect(page.locator("#title")).to_have_text("The Last Dawn")
+                    page.get_by_role("button",name="+1 day").click()
+                    expect(page.locator("#day")).to_contain_text("Day 1")
+                    page.locator("#entities button").first.click()
+                    expect(page.locator("#detail")).to_contain_text('"attrs"')
+                    scan("Genesis dashboard desktop")
+                    page.set_viewport_size({"width":390,"height":844})
+                    scan("Genesis dashboard mobile")
+                    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth+2")
+                    page.reload()
+                    expect(page.locator("#day")).to_contain_text("Day 1")
+                    assert not errors,errors
+                    browser.close()
+            finally:server.shutdown();thread.join()
+    assert not violations,violations
+    print("Genesis browser acceptance passed" + (" / automated axe scan" if args.axe_script else ""))
+if __name__=="__main__":main()

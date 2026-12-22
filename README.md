@@ -1,6 +1,6 @@
 # EVERCORE
 
-[![Tests](https://github.com/Daku-Seikatsu/evercore-sim/actions/workflows/test.yml/badge.svg)](https://github.com/Daku-Seikatsu/evercore-sim/actions/workflows/test.yml) · **v1.0.0 · local-first** · Apache-2.0
+[![Tests](https://github.com/Daku-Seikatsu/evercore-sim/actions/workflows/test.yml/badge.svg)](https://github.com/Daku-Seikatsu/evercore-sim/actions/workflows/test.yml) · **v2.0.0 local release staging** · Apache-2.0
 **Describe a world. Let it live.**
 
 Evercore is an open-source, headless simulation toolkit for games and interactive fiction. Its residents pursue needs, settlements experience shortages and raids, agents take on quests, and the resulting history is recorded as a causal graph. Prompt-to-World uses a local language model to turn your description into a validated scenario. The simulation then runs independently, without any AI calls, API key, or runtime dependency beyond Python.
@@ -18,6 +18,10 @@ EVERCORE can now host a persistent simulation for native game clients and author
 ## Platform features
 
 The engine supports resource/population/treasury/day objectives, a latched scenario outcome, shared-role recipes, faction resource reserves and aid, visual scenario authoring and stronger loopback host permissions. These are bounded preview extensions, not a complete political simulation or hosted multiplayer service. See [integration acceptance](docs/INTEGRATION_ACCEPTANCE.md).
+
+## Genesis — prompt-to-mechanics
+
+Generate distinct entity types, rules and interacting mechanics in a separate bounded runtime. Launch with `python -m evercore genesis studio genesis.db`. Try the offline zombie or farming packs, or use a local Ollama model to design novel rules. Inspect, validate, trial, tune, run and export packs. See [Genesis](docs/GENESIS.md) for capabilities and limitations. The classic v1.0 engine and saves remain unchanged.
 
 ## Live World Studio — start here
 

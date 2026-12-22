@@ -189,7 +189,7 @@ class Studio:
                 except (ValueError,OSError,sqlite3.Error,ConflictError):
                     self.speed=0;self.error="Simulation paused: state limit or save conflict. Restart to load the last saved world."
 
-def make_server(studio,port=8765):
+def make_server(studio,port=8765,*,genesis=False):
     integer(port,0,65535,"port")
     token=secrets.token_urlsafe(32)
     class Handler(BaseHTTPRequestHandler):
@@ -215,8 +215,9 @@ def make_server(studio,port=8765):
             files={"/":("index.html","text/html; charset=utf-8"),"/studio.js":("studio.js","text/javascript; charset=utf-8"),"/studio.css":("studio.css","text/css; charset=utf-8")}
             if self.path not in files: return self.reply(404,{"error":"Not found"})
             file,mime=files[self.path]
+            if genesis: file={"index.html":"genesis.html","studio.js":"genesis.js","studio.css":"genesis.css"}[file]
             data=(ASSETS/file).read_bytes()
-            if file=="index.html": data=data.replace(b"__STUDIO_TOKEN__",token.encode())
+            if file in ("index.html","genesis.html"): data=data.replace(b"__STUDIO_TOKEN__",token.encode())
             self.send_data(200,data,mime)
         def do_POST(self):
             origin=f"http://127.0.0.1:{self.server.server_port}"
@@ -230,7 +231,7 @@ def make_server(studio,port=8765):
                 lengths=self.headers.get_all("Content-Length") or []
                 if len(lengths)!=1 or not lengths[0].isascii() or not lengths[0].isdecimal():raise ValueError("Invalid content length")
                 size=int(lengths[0])
-                if not 1<=size<=MAX_BODY: return self.reply(413,{"error":"Request too large or empty"})
+                if not 1<=size<=(65536 if genesis else MAX_BODY): return self.reply(413,{"error":"Request too large or empty"})
                 def unique(pairs):
                     out={}
                     for k,v in pairs:
