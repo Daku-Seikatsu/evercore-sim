@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add the [Salt Meadows scenario](examples/salt-meadows.json) and [Short Granaries rule pack](examples/rules/short-granaries.json) to compare five days of food storage with the Balanced default of twenty.
+
 ## 2.0.0 — Genesis local engine (pending final acceptance)
 
 - v1.1: general entity types, spatial groups, bounded integer attributes and validated data-only mechanics compiler.

@@ -1,0 +1,10 @@
+{
+  "name": "Salt Meadows",
+  "towns": [
+    {"name": "Brinewick", "population": 10, "food_days": 20},
+    {"name": "Reed Loft", "population": 15, "food_days": 20}
+  ],
+  "max_population": 25,
+  "drought_chance": 0,
+  "raid_chance": 0
+}
