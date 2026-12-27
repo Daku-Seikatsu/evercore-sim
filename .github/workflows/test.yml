@@ -51,6 +51,7 @@ jobs:
         run: |
           python -m pip install playwright==1.51.0
           python -m playwright install --with-deps chromium
+          python -m tools.report_browser_smoke
           python -m tools.studio_browser_smoke
           python -m tools.genesis_browser_smoke
       - name: Automated accessibility checks (test-only dependency)

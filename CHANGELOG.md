@@ -6,6 +6,7 @@
 - v1.2: prioritized behaviors, nearest-target interactions, conserved transfers, spawning, conversion, movement and causal events.
 - v1.3: deterministic trial/replay, activity reporting, bounded single-rule probability tuning and SQLite recovery.
 - v1.4: generic local Studio editor, map, entity and rule inspectors, portable example library and JSON import/export.
+- Fix standalone world inspector layout for long world, settlement and event labels on narrow and wide screens.
 - v2.0 candidate: local Ollama compiler and standalone Genesis API/CLI; no arbitrary code or legacy host interoperability. Final real model/browser and platform acceptance required.
 
 
