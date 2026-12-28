@@ -4,6 +4,7 @@ import webbrowser
 from .genesis import GenesisWorld,validate,number,shape
 from .genesis_planner import plan,trial,balance
 from .genesis_store import GenesisStore
+from .genesis_lab import lab,validate_lab
 from .studio import make_server
 from .storage import ConflictError
 
@@ -34,7 +35,7 @@ class GenesisStudio:
     def dispatch(self,req):
         if not isinstance(req,dict):raise ValueError("Invalid request")
         fields={"state":"op","generate":"op prompt backend model seed","trial":"op pack seed days",
-                "balance":"op pack rule type target seed days","create":"op pack seed","step":"op revision days",
+                "balance":"op pack rule type target seed days","lab":"op pack seed seeds days","create":"op pack seed","step":"op revision days",
                 "run":"op revision enabled","validate":"op pack"}
         op=req.get("op")
         if not isinstance(op,str) or op not in fields:raise ValueError("Unknown operation")
@@ -42,7 +43,7 @@ class GenesisStudio:
         with self.lock:
             if op=="state":return self.state()
             if op=="validate":return {"pack":validate(req["pack"])}
-            if op in ("generate","trial","balance"):
+            if op in ("generate","trial","balance","lab"):
                 if self.job and self.job["status"]=="pending":raise ValueError("A calculation is already running")
                 if op=="generate" and self.world:raise ValueError("World already exists")
                 seed=number(req["seed"],0,2**63-1,"seed")
@@ -50,8 +51,13 @@ class GenesisStudio:
                     prompt,backend,model=req["prompt"],req["backend"],req["model"]
                     work=lambda:plan(prompt,backend,model,seed,timeout=120)
                 else:
-                    pack=validate(req["pack"]);days=number(req["days"],1,20,"trial days")
-                    work=(lambda:trial(pack,seed,days)) if op=="trial" else (lambda:balance(pack,req["rule"],req["type"],req["target"],seed,days))
+                    days=number(req["days"],1,20,"calculation days")
+                    if op=="lab":
+                        seeds=req["seeds"];pack=validate_lab(req["pack"],seed,seeds,days)
+                        work=lambda:lab(pack,seed,seeds,days)
+                    else:
+                        pack=validate(req["pack"])
+                        work=(lambda:trial(pack,seed,days)) if op=="trial" else (lambda:balance(pack,req["rule"],req["type"],req["target"],seed,days))
                 self.job={"status":"pending","op":op}
                 def worker():
                     try:result={"status":"ready","op":op,"result":work()}
