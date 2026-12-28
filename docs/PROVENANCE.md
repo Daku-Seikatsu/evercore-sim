@@ -35,3 +35,5 @@
 - Genesis candidate: original generic data-only rule runtime, portable packs and local Studio. Fictional zombie and farming examples are independently authored; no assets, external source or model weights bundled.
 
 - Genesis trial activity accounting and dense-world regression are original AI-assisted code using Python standard-library counters; no third-party source, model weights or assets bundled.
+
+- Genesis Simulation Testing Lab diagnostics, Studio summary and regression fixtures are original AI-assisted standard-library code; no added dependency, model weights, external data or assets.

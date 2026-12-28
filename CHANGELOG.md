@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a read-only Genesis Simulation Testing Lab (CLI, Python and Studio): replay-check 2–8 seeds, track inactive/intermittent rules, state changes, all-entity population decline and transfer-stock pressure within the existing aggregate sandbox budget.
+
 - Fix Genesis trial activity counts when a busy day exceeds retained history; AI pack validation now measures every emitted event without expanding the causal journal.
 
 - Add the [Salt Meadows scenario](examples/salt-meadows.json) and [Short Granaries rule pack](examples/rules/short-granaries.json) to compare five days of food storage with the Balanced default of twenty.

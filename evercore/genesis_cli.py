@@ -7,6 +7,7 @@ import time
 import sqlite3
 from .genesis import GenesisWorld,validate,number
 from .genesis_store import GenesisStore
+from .genesis_lab import lab
 from .genesis_planner import plan,trial,balance,apocalypse,farming
 from .prompt_world import _strict_json
 from .storage import ConflictError
@@ -23,9 +24,10 @@ def main(argv=None):
     sub=p.add_subparsers(dest="command",required=True)
     q=sub.add_parser("library");q.add_argument("name",choices=("apocalypse","farming"),nargs="?");q.add_argument("--out")
     q=sub.add_parser("plan");q.add_argument("--prompt",required=True);q.add_argument("--backend",choices=("offline","ollama","auto"),default="ollama");q.add_argument("--model",default="qwen3:4b");q.add_argument("--seed",type=int,default=42);q.add_argument("--port",type=int,default=11434);q.add_argument("--timeout",type=int,default=120);q.add_argument("--out",required=True)
-    for name in ("validate","trial","balance"):
+    for name in ("validate","trial","balance","lab"):
         q=sub.add_parser(name);q.add_argument("pack")
         if name!="validate":q.add_argument("--seed",type=int,default=42);q.add_argument("--days",type=int,default=10)
+        if name=="lab":q.add_argument("--seeds",type=int,default=3)
         if name=="balance":q.add_argument("--rule",required=True);q.add_argument("--type",required=True);q.add_argument("--target",required=True,type=int);q.add_argument("--out",required=True)
     q=sub.add_parser("create");q.add_argument("db");q.add_argument("pack");q.add_argument("--seed",type=int,default=42)
     for name in ("run","status","watch","export","backup","studio"):
@@ -45,10 +47,11 @@ def main(argv=None):
                 if a.out:write_pack(a.out,result)
         elif a.command=="plan":
             result=plan(a.prompt,a.backend,a.model,a.seed,a.port,a.timeout);write_pack(a.out,result["pack"])
-        elif a.command in ("validate","trial","balance"):
+        elif a.command in ("validate","trial","balance","lab"):
             pack=read_pack(a.pack)
             if a.command=="validate":result={"valid":True,"pack":pack}
             elif a.command=="trial":result=trial(pack,a.seed,a.days)
+            elif a.command=="lab":result=lab(pack,a.seed,a.seeds,a.days)
             else:result=balance(pack,a.rule,a.type,a.target,a.seed,a.days);write_pack(a.out,result["pack"])
         elif a.command=="studio":
             from .genesis_studio import launch
@@ -74,5 +77,5 @@ def main(argv=None):
                     return 0
                 result=w.summary()
         print(json.dumps(result,indent=2));return 0
-    except (ValueError,TypeError,OSError,sqlite3.Error,ConflictError,RecursionError) as e:
+    except (ValueError,TypeError,OSError,sqlite3.Error,ConflictError,RecursionError,RuntimeError) as e:
         print(f"evercore genesis: {e}",file=sys.stderr);return 1

@@ -21,7 +21,7 @@ The engine supports resource/population/treasury/day objectives, a latched scena
 
 ## Genesis — prompt-to-mechanics
 
-Generate distinct entity types, rules and interacting mechanics in a separate bounded runtime. Launch with `python -m evercore genesis studio genesis.db`. Try the offline zombie or farming packs, or use a local Ollama model to design novel rules. Inspect, validate, trial, tune, run and export packs. See [Genesis](docs/GENESIS.md) for capabilities and limitations. The classic v1.0 engine and saves remain unchanged.
+Generate distinct entity types, rules and interacting mechanics in a separate bounded runtime. Launch with `python -m evercore genesis studio genesis.db`. Try the offline zombie or farming packs, or use a local Ollama model to design novel rules. Inspect, validate, trial, tune, run and export packs. The Simulation Testing Lab compares multiple deterministic seeds before creating a world, reporting inactive mechanics, population trends and transfer-stock pressure. See [Genesis](docs/GENESIS.md) for capabilities and limitations. The classic v1.0 engine and saves remain unchanged.
 
 ## Live World Studio — start here
 

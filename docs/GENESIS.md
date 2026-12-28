@@ -28,6 +28,7 @@ python -m evercore genesis library
 python -m evercore genesis library apocalypse --out zombie.json
 python -m evercore genesis validate zombie.json
 python -m evercore genesis trial zombie.json --days 10
+python -m evercore genesis lab zombie.json --seed 42 --seeds 3 --days 10
 python -m evercore genesis balance zombie.json --rule zombie_contact --type zombie --target 20 --days 5 --out tuned.json
 python -m evercore genesis create genesis.db tuned.json
 python -m evercore genesis run genesis.db --days 5
@@ -96,6 +97,44 @@ or canonical replay digests. Balance compares a finite probability grid
 for one rule against a desired type count for a single seed; it returns all
 candidate scores and the selected editable pack. This is a measurement aid,
 not a guarantee of equilibrium or multi-seed optimality.
+
+### Simulation Testing Lab
+
+Use the Studio Simulation Testing Lab panel before creating a world, or run
+the CLI above on any validated pack, including model-generated packs.
+Python integrations can call `from evercore.genesis_lab import lab` and
+`lab(pack, seed=42, seeds=3, days=10)` for a structured JSON-compatible
+report. Each of 2–8 consecutive seeds runs independently for 1–100 days
+(1–20 in Studio); the aggregate experiment shares the existing bounded
+single-trial work budget. Excessive experiments and seed overflow are
+rejected before allocating a world. The same validated pack and arguments
+produce identical reports: every day's canonical digest and activity counters
+are checked against a replay restored from the initial snapshot. A mismatch
+fails the entire experiment. No model calls, automatic tuning, save writes
+or runtime dependencies are introduced.
+
+The report includes the canonical pack digest, per-seed final world digest,
+rule event and real state-change totals, rules inactive in all seeds or
+intermittent across seeds, and emit-only/no-change signals. Population
+includes **all entities**, including objects; the lab records initial,
+peak, minimum, and final counts, types lost by the final day, capacity
+reached (including day zero), per-initial-type decline and disappearance,
+and the first sampled day at or below half
+the initial population or at zero. These signals do not mean every such
+world is unbalanced. For example, the loss of a fictional infected entity
+through conversion might be intended.
+
+For attributes explicitly used by transfer rules, the lab reports initial
+and final totals across participating entity types, final per-type totals,
+net change, and the first day when all variable-range holders are at the
+floor, all at the ceiling, both bounds are occupied, or all holders are
+absent. Pressure sampling includes day zero and end-of-day snapshots;
+fixed-range attributes contribute to totals but not pressure flags.
+Other effects may intentionally create, remove or reset stock, so a change
+in the aggregate is not proof of a broken transfer. The lab diagnoses
+the submitted pack, not the quality of the original prompt, and does not
+prove long-run equilibrium or detect every possible failure. Rerun after
+editing and review detailed findings against the intended mechanics.
 
 CPU limits include capacity, rule count, target-search worst-case budget, bounded
 advance batch and sandbox work caps; events keep a rolling 2048-record causal
