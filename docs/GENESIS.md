@@ -87,7 +87,12 @@ physics simulation, or full classic quest subsystem.
 
 Trial executes two independent deterministic worlds and compares canonical
 digests; reports daily populations, rule activations, observable changes,
-inactive rules and capacity limits. Balance compares a finite probability grid
+inactive rules and capacity limits. Rule activation counts include all emitted
+events during the trial, not only the retained journal; observable changes
+exclude emit-only events. Python callers can inspect `GenesisWorld.last_activity`
+for detached counts from the most recent successful advance batch. These
+counters are transient (empty on creation or restore), not part of save format
+or canonical replay digests. Balance compares a finite probability grid
 for one rule against a desired type count for a single seed; it returns all
 candidate scores and the selected editable pack. This is a measurement aid,
 not a guarantee of equilibrium or multi-seed optimality.
