@@ -1,0 +1,10 @@
+{
+  "name": "The Two Wells",
+  "towns": [
+    {"name": "Deepwell", "population": 34, "fertility": 130, "treasury": 240, "food_days": 21},
+    {"name": "Shallowford", "population": 16, "fertility": 70, "treasury": 60, "food_days": 6}
+  ],
+  "max_population": 140,
+  "drought_chance": 45,
+  "raid_chance": 2
+}

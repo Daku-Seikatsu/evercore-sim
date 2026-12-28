@@ -1,0 +1,7 @@
+{
+  "name": "Arid Wells",
+  "climate": {"drought_min_days": 10, "drought_max_days": 26, "drought_yield_divisor": 6},
+  "economy": {"warehouse_days": 32, "farm_base_yield": 4, "hunger_damage": 6},
+  "quests": {"relief_reward": 42, "shortage_days": 2, "donor_offer_days": 7, "donor_keep_days": 4, "convoy_days": 6},
+  "demography": {"birth_divisor": 9, "migration_floor": 4}
+}
