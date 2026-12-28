@@ -129,6 +129,9 @@ class GenesisWorld:
         self._spec=validate(spec)
         self.seed=number(seed,0,2**63-1,"seed")
         self.day=0; self.next_id=1; self.next_event=1; self.entities={}; self.events=[]
+        # Bounded, transient telemetry: one counter per rule, never persisted.
+        self._activity=None
+        self._last_activity={"active_rules":{},"state_changes":{}}
         self._types={t["id"]:t for t in self._spec["types"]}
         for g in self._spec["groups"]:
             for _ in range(g["count"]):
@@ -139,6 +142,11 @@ class GenesisWorld:
 
     @property
     def spec(self): return deepcopy(self._spec)
+
+    @property
+    def last_activity(self):
+        """Detached event counts from the last successful advance batch."""
+        return deepcopy(self._last_activity)
 
     def _roll(self,n,salt,mod):
         # Hash-based randomness avoids platform-specific RNG state and wall clock.
@@ -158,6 +166,10 @@ class GenesisWorld:
 
     def _event(self,r,actor,target,changed,parents):
         eid=self.next_event; self.next_event+=1
+        if self._activity is not None:
+            active,state_changes=self._activity
+            active[r["id"]]+=1
+            if changed:state_changes[r["id"]]+=1
         self.events.append({"id":eid,"day":self.day,"rule":r["id"],"label":r["label"],
                             "actor":actor["id"],"target":target["id"] if target else 0,
                             "parents":sorted(set(parents)-{0}),"changes":changed})
@@ -249,10 +261,15 @@ class GenesisWorld:
             raise ValueError("Advance work budget exceeded; use smaller batches")
         # Copy mutable state; failed batches must not partially advance.
         old=(self.day,self.next_id,self.next_event,deepcopy(self.entities),deepcopy(self.events))
+        active,state_changes=Counter(),Counter()
+        self._activity=(active,state_changes)
         try:
             for _ in range(days):self._day()
         except Exception:
             self.day,self.next_id,self.next_event,self.entities,self.events=old;raise
+        finally:
+            self._activity=None
+        self._last_activity={"active_rules":dict(active),"state_changes":dict(state_changes)}
         return self.summary()
 
     def snapshot(self):

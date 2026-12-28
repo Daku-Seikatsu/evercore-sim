@@ -8,6 +8,8 @@
 - Project name is provisional. Repository availability is not a trademark search. Check naming, terms, and rights before taking sponsorships or selling integrations.
 - Keep maintainer-owned accounts, portable backups, documented contributors, and accurate attribution. Do not claim legal ownership or exclusivity based solely on this record.
 
+- Salt Meadows and Short Granaries are original, AI-assisted JSON examples. The settlement names and starting stocks are fictional. No external data or game assets are included.
+
 - v0.3: original data-only prompt compiler, offline keyword planner and direct local HTTP integration authored for Evercore; no third-party model weights or source code bundled. Ollama usage follows its public [structured output documentation](https://docs.ollama.com/capabilities/structured-outputs). The user selects and downloads an external model; verify its license and terms for the intended use. Sample prompts and generated offline names are original project examples.
 
 - v0.4 adds original HTML/CSS/JS Studio assets, a Python standard-library loopback server, and original abstract faction/trade mechanics. No external UI libraries, images, existing-game assets or code bundled.
@@ -33,3 +35,5 @@
 - Standalone inspector layout and offline browser smoke are AI-assisted original changes using existing CSS and test-only Playwright; no new runtime packages or external assets.
 
 - Genesis candidate: original generic data-only rule runtime, portable packs and local Studio. Fictional zombie and farming examples are independently authored; no assets, external source or model weights bundled.
+
+- Genesis trial activity accounting and dense-world regression are original AI-assisted code using Python standard-library counters; no third-party source, model weights or assets bundled.

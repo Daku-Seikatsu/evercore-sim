@@ -19,7 +19,76 @@ def novel():
             "rules":[rule("absorb","Gather charge","weaver",[effect("transfer","charge",4,side="target")],target="crystal",priority=20),
                      rule("illuminate","Light lantern","weaver",[effect("transfer","charge",2)],target="lantern",priority=10)]}
 
+def busy_lights():
+    # Fits the model schema and sandbox budget, but generates 2,560 events/day.
+    # The first (and only state-changing) rule is entirely pruned from the journal.
+    return {"schema":1,"name":"Festival lights","width":8,"height":8,"capacity":256,
+            "types":[entity("light","Light",attr("charge",0))],
+            "groups":[group("light",256,1,1)],
+            "rules":[rule("charge","Charge light","light",[effect("add","charge",1)],priority=100)]+
+                    [rule(f"emit_{i}",f"Festival signal {i}","light",[effect("emit")],priority=i)
+                     for i in range(9)]+
+                    [rule("no_change","No change","light",[effect("add","charge",0)],priority=99),
+                     rule("disabled","Disabled signal","light",[effect("emit")],priority=98,chance=0)]}
+
 class GenesisTests(unittest.TestCase):
+    def test_trial_counts_activity_beyond_retained_history(self):
+        p=busy_lights()
+        r=trial(p,42,2)
+        self.assertEqual(r["active_rules"],{rule["id"]:512 for rule in p["rules"]
+                                            if rule["id"] not in ("no_change","disabled")})
+        self.assertEqual(r["state_changes"],{"charge":512})
+        self.assertEqual(r["inactive_rules"],["no_change","disabled"])
+        self.assertEqual(sum(r["active_rules"].values()),r["final"]["events"])
+        self.assertTrue(r["exact_replay"])
+        w=GenesisWorld(p);w.advance(2)
+        self.assertEqual(len(w.events),MAX_EVENTS)
+        self.assertEqual(r["final"]["digest"],w.digest())
+        self.assertEqual(w.digest(),GenesisWorld.restore(w.snapshot()).digest())
+        self.assertTrue(all(e["attrs"]["charge"]==2 for e in w.entities.values()))
+
+    def test_model_accepts_active_pack_even_when_journal_trims(self):
+        p=busy_lights()
+        with patch("evercore.genesis_planner.OllamaPlanner._chat",return_value=p) as chat:
+            result=plan("Festival lights charge and emit signals",seed=42)
+            self.assertEqual(result["backend"],"ollama")
+            self.assertEqual(result["pack"],p)
+            self.assertEqual(chat.call_count,1)
+
+    def test_model_rejects_emit_only_pack_even_when_journal_trims(self):
+        p=busy_lights();p["rules"]=p["rules"][1:]
+        with patch("evercore.genesis_planner.OllamaPlanner._chat",return_value=p) as chat:
+            with self.assertRaisesRegex(ValueError,"No observable state changes"):
+                plan("Festival lights emit signals",seed=42)
+            self.assertEqual(chat.call_count,2)
+
+    def test_activity_is_batch_scoped_detached_and_atomic(self):
+        w=GenesisWorld(novel())
+        empty={"active_rules":{},"state_changes":{}}
+        self.assertEqual(w.last_activity,empty)
+        w.advance(2)
+        expected={"active_rules":{"absorb":2,"illuminate":2},
+                  "state_changes":{"absorb":2,"illuminate":2}}
+        self.assertEqual(w.last_activity,expected)
+        w.last_activity["active_rules"].clear()
+        self.assertEqual(w.last_activity,expected)
+        digest=w.digest()
+        restored=GenesisWorld.restore(w.snapshot())
+        self.assertEqual(restored.last_activity,empty)
+        self.assertEqual(restored.digest(),digest)
+        original=w._apply
+        def fail_after_event(*args):
+            original(*args)
+            raise RuntimeError("failure after event")
+        with patch.object(w,"_apply",side_effect=fail_after_event):
+            with self.assertRaises(RuntimeError):w.advance()
+        self.assertEqual(w.digest(),digest)
+        self.assertEqual(w.last_activity,expected)
+        w.advance();restored.advance()
+        self.assertEqual(w.digest(),restored.digest())
+        self.assertEqual(w.last_activity,restored.last_activity)
+        self.assertEqual(w.last_activity["active_rules"],{"absorb":1,"illuminate":1})
+
     def test_novel_mechanics_conservation(self):
         w=GenesisWorld(novel());w.advance(4)
         self.assertEqual([e["attrs"]["charge"] for e in w.entities.values()],[8,4,8])
