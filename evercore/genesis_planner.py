@@ -1,6 +1,7 @@
 """Compile fictional prompts into Genesis mechanics packs using local Ollama."""
 import json
 import re
+from collections import Counter
 from .genesis import validate, GenesisWorld, OPS, CMP, number, MAX_WORK
 from .prompt_world import OllamaPlanner, validate_prompt, _object, _int
 
@@ -130,16 +131,17 @@ def trial(pack,seed=42,days=20):
     if days*pack["capacity"]**2*max(1,sum(bool(r["target"]) for r in pack["rules"]))>MAX_WORK*8:
         raise ValueError("Sandbox work budget exceeded; choose fewer days or smaller capacity")
     a=GenesisWorld(pack,seed); b=GenesisWorld.restore(a.snapshot())
-    initial=a.summary();counts={}; changed={}; samples=[]
-    for d in range(days):
-        a.advance();b.advance()
-        for e in a.events:
-            if e["day"]==a.day:
-                counts[e["rule"]]=counts.get(e["rule"],0)+1
-                if e["changes"]:changed[e["rule"]]=changed.get(e["rule"],0)+1
-        if len(samples)<100:samples.append(a.summary())
+    initial=a.summary();counts=Counter();changed=Counter();samples=[]
+    for _ in range(days):
+        summary=a.advance();b.advance()
+        activity=a.last_activity
+        if activity!=b.last_activity:raise RuntimeError("Replay activity mismatch")
+        # Count events when emitted, including those pruned before the day ends.
+        counts.update(activity["active_rules"])
+        changed.update(activity["state_changes"])
+        samples.append(summary)
     if a.digest()!=b.digest():raise RuntimeError("Replay mismatch")
-    return {"initial":initial,"final":a.summary(),"exact_replay":True,"active_rules":counts,"state_changes":changed,
+    return {"initial":initial,"final":samples[-1],"exact_replay":True,"active_rules":dict(counts),"state_changes":dict(changed),
             "inactive_rules":[r["id"] for r in pack["rules"] if r["id"] not in counts],
             "capacity_reached":any(x["population"]>=pack["capacity"] for x in samples),"history":samples}
 

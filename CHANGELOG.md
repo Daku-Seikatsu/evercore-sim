@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fix Genesis trial activity counts when a busy day exceeds retained history; AI pack validation now measures every emitted event without expanding the causal journal.
+
 - Add the [Salt Meadows scenario](examples/salt-meadows.json) and [Short Granaries rule pack](examples/rules/short-granaries.json) to compare five days of food storage with the Balanced default of twenty.
 
 ## 2.0.0 — Genesis local engine (pending final acceptance)
