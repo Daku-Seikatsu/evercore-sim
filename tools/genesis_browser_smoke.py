@@ -57,7 +57,8 @@ def main():
                     # Browser interaction uses synthetic model responses; real Ollama
                     # extraction and compilation are a separate acceptance gate.
                     contract={"checks":[{"id":"survivors","description":"Initial 60 survivors","kind":"initial_count","actor":"survivor","target":"","op":"","side":"","attribute":"","result_type":"","value":60}],"unsupported":[]}
-                    with patch("evercore.genesis_architect.OllamaPlanner._chat",side_effect=[contract,apocalypse()]) as model:
+                    compact={"checks":[{"id":"survivors","description":"Initial 60 survivors","kind":"initial_count","actor":"survivor","value":60}],"unsupported":[]}
+                    with patch("evercore.genesis_architect.OllamaPlanner._chat",side_effect=[compact,apocalypse()]) as model:
                         page.get_by_role("button",name="Extract requirements").click()
                         expect(page.locator("#contract")).to_have_value(json.dumps(contract,indent=2),timeout=15000)
                         page.get_by_role("button",name="Compile and verify").click()

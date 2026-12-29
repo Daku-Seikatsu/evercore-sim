@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Make World Architect extraction use discriminated, compact assertions with one bounded retry for malformed model output; keep strict canonical validation and all acceptance assertions unchanged.
+
 - Add the development-preview World Architect: reviewable requirement extraction, three-seed executable contract evidence, one bounded repair, no fallback, and optional offline contract verification.
 - Add original procedural isometric Genesis Studio map, selectable tactical grid and entity focus; presentation only, no saved-world schema changes.
 

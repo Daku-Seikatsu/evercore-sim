@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 
 from evercore.genesis_architect import (architect, extract_contract, validate_contract,
-                                         verify_contract, MAX_SEED)
+                                         verify_contract, MAX_SEED, contract_schema, _expand_extracted_contract)
 from evercore.genesis_cli import main
 from evercore.genesis_planner import attr, entity, group, rule, effect
 from evercore.genesis_studio import GenesisStudio
@@ -36,6 +36,16 @@ def contract():
                       check("stock","stock_total",attribute="ink",value=10),
                       check("deliver","final_type_stock","courier",attribute="ink",value=10)],
             "unsupported":["Weather visuals are not a mechanics assertion"]}
+
+
+def extracted():
+    return {"checks":[
+        {"id":"courier_count","description":"courier count","kind":"initial_count","actor":"courier","value":1},
+        {"id":"depot_count","description":"depot count","kind":"initial_count","actor":"depot","value":1},
+        {"id":"transfer","description":"transfer","kind":"active_effect","actor":"courier","target":"depot","op":"transfer","side":"target","attribute":"ink","value":2},
+        {"id":"stock","description":"stock","kind":"stock_total","attribute":"ink","value":10},
+        {"id":"deliver","description":"deliver","kind":"final_type_stock","actor":"courier","attribute":"ink","value":10}],
+        "unsupported":["Weather visuals are not a mechanics assertion"]}
 
 
 class ArchitectTests(unittest.TestCase):
@@ -70,7 +80,7 @@ class ArchitectTests(unittest.TestCase):
 
     def test_extract_and_repair_fixed_contract(self):
         c=contract();bad=workshop();bad["rules"][0]["effects"][0]["value"]=1
-        with patch("evercore.genesis_architect.OllamaPlanner._chat",side_effect=[c,bad,workshop()]) as chat:
+        with patch("evercore.genesis_architect.OllamaPlanner._chat",side_effect=[extracted(),bad,workshop()]) as chat:
             proposed=extract_contract("One courier collects ink from a depot.")
             accepted=architect("One courier collects ink from a depot.",proposed)
             self.assertEqual(chat.call_count,3)
@@ -86,6 +96,38 @@ class ArchitectTests(unittest.TestCase):
             self.assertIn("repair_feedback",correction)
             self.assertEqual({x["id"] for x in correction["repair_feedback"]["failed_checks"]},{"transfer","deliver"})
             self.assertEqual(accepted["backend"],"ollama")
+
+    def test_compact_variants_preserve_assertions_and_reject_extra_fields(self):
+        schema=contract_schema()
+        variants=schema["properties"]["checks"]["items"]["anyOf"]
+        self.assertTrue(all(v["additionalProperties"] is False for v in variants))
+        self.assertEqual(_expand_extracted_contract(extracted()),contract())
+        for update in ({"target":"depot"},{"op":"transfer"},{"attribute":"ink"},{"value":True},{"actor":"../escape"}):
+            malformed=extracted();malformed["checks"][0].update(update)
+            with self.assertRaises(ValueError):_expand_extracted_contract(malformed)
+        # Inapplicable fields must not be silently dropped, even if empty.
+        malformed=extracted();malformed["checks"][0]["target"]=""
+        with self.assertRaises(ValueError):_expand_extracted_contract(malformed)
+        for record in (
+            {"id":"convert","description":"conversion","kind":"active_effect","actor":"seed","target":"","side":"actor","op":"convert","result_type":"flower"},
+            {"id":"move","description":"movement","kind":"active_effect","actor":"seed","target":"","side":"actor","op":"wander"},
+            {"id":"add","description":"increment","kind":"active_effect","actor":"seed","target":"","side":"actor","op":"add","attribute":"growth","value":1},
+        ):
+            check=_expand_extracted_contract({"checks":[record],"unsupported":[]})["checks"][0]
+            self.assertEqual({key:check[key] for key in record},record)
+
+    def test_extraction_retries_invalid_model_shape_without_fallback(self):
+        malformed=extracted();malformed["checks"][0]["op"]="UNTRUSTED_RAW"
+        with patch("evercore.genesis_architect.OllamaPlanner._chat",side_effect=[malformed,extracted()]) as chat:
+            result=extract_contract("One courier collects ink")
+        self.assertEqual(result,contract())
+        self.assertEqual(chat.call_count,2)
+        correction=json.loads(json.loads(chat.call_args_list[-1].args[0])["messages"][1]["content"])
+        self.assertIn("correction",correction)
+        self.assertNotIn("UNTRUSTED_RAW",str(correction))
+        with patch("evercore.genesis_architect.OllamaPlanner._chat",return_value=malformed) as chat:
+            with self.assertRaisesRegex(ValueError,"after two attempts"):extract_contract("One courier collects ink")
+        self.assertEqual(chat.call_count,2)
 
     def test_exhausted_repair_never_accepts_or_falls_back(self):
         p=workshop();p["rules"][0]["chance"]=0

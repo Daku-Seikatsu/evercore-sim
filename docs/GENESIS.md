@@ -84,6 +84,11 @@ Example (manual input, not dependent on a model):
 {"checks":[{"id":"courier_count","description":"One courier begins","kind":"initial_count","actor":"courier","target":"","op":"","side":"","attribute":"","result_type":"","value":1}],"unsupported":[]}
 ```
 
+The local model extracts a compact contract with only fields relevant to each check;
+unused fields are expanded to empty values for the reviewed JSON, and unexpected
+fields are rejected rather than dropped. Invalid extraction may retry once, then
+fails visibly without fallback.
+
 The compiler attempts at most two complete drafts per reviewed contract, using
 one compact evidence-based repair. Each attempt runs 3 consecutive independent
 seeds for 5 days within the lab's existing aggregate budget; every seed must
