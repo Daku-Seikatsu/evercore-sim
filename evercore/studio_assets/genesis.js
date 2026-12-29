@@ -7,8 +7,8 @@ async function api(op,fields={}){const res=await fetch("/api",{method:"POST",hea
 const pack=()=>JSON.parse($("pack").value),seed=()=>Number($("seed").value);
 function notice(text){$("error").textContent=text}
 function refreshClockEditor(){
- try{const p=pack();$("living-clock").disabled=p.schema!==1;$("living-agents").disabled=![1,2].includes(p.schema)}
- catch{$("living-clock").disabled=true;$("living-agents").disabled=true}
+ try{const p=pack();$("living-clock").disabled=p.schema!==1;$("living-agents").disabled=![1,2].includes(p.schema);$("autonomous-minds").disabled=![1,2,3].includes(p.schema)}
+ catch{$("living-clock").disabled=true;$("living-agents").disabled=true;$("autonomous-minds").disabled=true}
 }
 function invalidateContractEvidence(){
  $("architect-details").hidden=true;
@@ -28,10 +28,16 @@ function editPack(){const p=pack(),root=$("editor");root.replaceChildren();
    detail.append(actionButton("Add schedule",()=>{p.clock[key].push({...defaults});update()}));section.append(detail);
   }root.append(section);
  }
- if(p.schema===3&&Array.isArray(p.activities)){
+ if(p.schema>=3&&Array.isArray(p.activities)){
   const section=node("details");section.append(node("summary","Living Agents interactions"),node("p","Each tag must match an actual single-effect rule. Hours 0 keeps the original daily schedule. Review kind, hours and active window."));
   p.activities.forEach((record,index)=>{const row=node("div",undefined,"fields");for(const k of Object.keys(record))field(row,k,record,k);row.append(actionButton("Remove interaction",()=>{p.activities.splice(index,1);update()}));section.append(row)});
   section.append(actionButton("Add interaction",()=>{p.activities.push({rule:"",kind:"conversation",hours:0,start:0,end:23});update()}));root.append(section);
+ }
+ if(p.schema===4&&p.minds){
+  const detail=node("details");detail.append(node("summary","Autonomous Minds types"),node("p","Choose controlled type identifiers. Only eligible actor movement competes; other rules remain authored."));
+  for(const t of p.types){const label=node("label",t.label,"mind-type-option"),input=node("input");input.type="checkbox";input.checked=p.minds.types.includes(t.id);
+   input.addEventListener("change",()=>{p.minds.types=input.checked?[...p.minds.types,t.id]:p.minds.types.filter(id=>id!==t.id);$("pack").value=JSON.stringify(p,null,2)});label.prepend(input);detail.append(label);}
+  root.append(detail);
  }
  for(const [name,items] of [["Entity types",p.types],["Initial groups",p.groups],["Behavior rules",p.rules]]){
   const section=node("details");section.append(node("summary",name));
@@ -689,7 +695,19 @@ function isoMap(ctx,w,zoom,focus,override="auto",motions=new Map(),now=0,cues=[]
    sprites.push({...e,x:px,y:py,pose:action?{...pose,action:action.action,strength:action.strength,actionFacing:action.facing,reactionStrength:action.reactionStrength}:pose});
   }
  }
- sprites.sort((a,b)=>(a.x+a.y)-(b.x+b.y)||a.x-b.x||a.id-b.id);
+ // Show the selected agent's last authored destination, not an invented
+ // path. Omit the indicator if the destination is absent or incompatible.
+ const goal=w.minds?.find(m=>m.id===selected)?.goal;
+ if(goal?.target){
+  const actor=w.entities.find(e=>e.id===selected),target=w.entities.find(e=>e.id===goal.target);
+  const rule=w.spec.rules.find(r=>r.id===goal.rule);
+  if(actor&&target&&rule?.actor===actor.type&&rule.target===target.type){
+   const [ax,ay]=p(actor.x+.5,actor.y+.5),[bx,by]=p(target.x+.5,target.y+.5);
+   ctx.save();ctx.setLineDash([5,5]);strokeLine(ctx,[[ax,ay],[bx,by]],"#e8f4be",2);ctx.setLineDash([]);
+   ctx.strokeStyle="#e8f4be";ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(bx,by,Math.max(5,scale*.5),Math.max(3,scale*.23),0,0,Math.PI*2);ctx.stroke();ctx.restore();
+  }
+ }
+  sprites.sort((a,b)=>(a.x+a.y)-(b.x+b.y)||a.x-b.x||a.id-b.id);
  const s=Math.max(3,scale),roof=["#965048","#397e88","#c29951","#68568a","#507a52"];
  for(const e of sprites){
   const [sx,sy]=p(e.x,e.y);if(sx<-s*3||sx>W+s*3||sy<-s*3||sy>H+s*3)continue;
@@ -859,9 +877,33 @@ $("appearance-style").addEventListener("change",()=>{
 });
 function renderEntities(){if(!state?.world)return;const w=state.world,root=$("entities"),prior=document.activeElement?.dataset?.entity;root.replaceChildren();
  for(const e of w.entities.filter(e=>!$("filter").value||e.type===$("filter").value)){const b=node("button","#"+e.id+" "+e.type+" · ("+e.x+", "+e.y+")","record");b.dataset.entity=e.id;b.onclick=()=>{selected=e.id;$("appearance-type").value=e.type;refreshAppearance(w);detail();drawMap(w)};root.append(b);if(String(e.id)===prior)b.focus({preventScroll:true})}detail()}
+let mindRequest="";
+function mindList(id,items,empty){$(id).replaceChildren(...(items.length?items:[empty]).map(t=>node("li",t)))}
+function mindTime(stamp){return clockText({day:Math.floor(stamp/24),hour:stamp%24})}
+function entityName(w,id){const e=w.entities.find(x=>x.id===id);return e?(w.spec.types.find(t=>t.id===e.type)?.label||e.type)+" #"+id:id?"Former/unavailable #"+id:"None"}
+function renderMind(e){
+ const w=state?.world,m=w?.minds?.find(m=>m.id===e?.id);
+ $("entity-mind").hidden=!m;
+ if(!m){mindRequest="";return}
+ const g=m.goal,r=w.spec.rules.find(r=>r.id===g.rule);
+ $("mind-routine").textContent="Daily routine: "+m.routine+" · Shift offset "+m.shift+"h";
+ $("mind-goal").textContent=(r?"Last movement decision: "+r.label+(g.target?" → "+entityName(w,g.target):"")+" · "+g.status:"Last movement decision: idle")+" · "+mindTime(g.stamp);
+ mindList("mind-traits",Object.entries(m.traits).map(([k,v])=>k+" "+v+"/100"),"No traits");
+ mindList("mind-attributes",Object.entries(e.attrs).map(([k,v])=>k+": "+v),"No authored attributes");
+ const key=state.revision+":"+e.id;
+ if(mindRequest===key)return;
+ mindRequest=key;mindList("mind-relations",[],"Loading contacts…");mindList("mind-memory",[],"Loading memories…");
+ $("mind-status").textContent="";
+ api("mind",{revision:state.revision,entity:e.id}).then(result=>{
+  if(mindRequest!==key||selected!==e.id||state.revision!==result.revision)return;
+  const profile=result.mind;
+  mindList("mind-relations",profile.relations.map(x=>entityName(state.world,x.id)+" · affinity "+(x.score>0?"+":"")+x.score+" · "+x.count+" contact(s)"),"No recorded personal contacts");
+  mindList("mind-memory",profile.memory.slice().reverse().map(x=>mindTime(x.stamp)+" · "+x.kind+(x.other?" with "+entityName(state.world,x.other):"")+" · event "+x.event),"No recorded memories");
+ }).catch(()=>{if(mindRequest===key){mindRequest="";$("mind-status").textContent="Mind changed; select the entity again or advance the clock to refresh."}});
+}
 function detail(){
  const e=state?.world?.entities.find(e=>e.id===selected);$("detail").textContent=e?JSON.stringify(e,null,2):"Select an entity.";
- $("entity-activity").hidden=!e;
+ $("entity-activity").hidden=!e;renderMind(e);
  if(!e)return;
  const recent=state.world.events.filter(event=>event.actor===e.id||event.target===e.id).slice(-6).reverse();
  const activities=new Map((state.world.activities||[]).map(a=>[a.id,a]));
@@ -880,6 +922,10 @@ bind("load-starter",()=>{$("prompt").value=$("starter").value;});
 bind("generate",async()=>render(await api("generate",{prompt:$("prompt").value,backend:$("backend").value,model:$("model").value,seed:seed(),clock:$("clock-mode").value})));
 bind("requirements",async()=>{$("architect-status").textContent="Extracting locally…";$("architect-details").hidden=true;render(await api("requirements",{prompt:$("prompt").value,model:$("model").value,seed:seed()}))});
 bind("architect",async()=>{const contract=JSON.parse($("contract").value);$("architect-status").textContent="Compiling and verifying locally…";$("architect-details").hidden=true;render(await api("architect",{prompt:$("prompt").value,contract,model:$("model").value,seed:seed()}))});
+bind("autonomous-minds",async()=>{
+ const r=await api("autonomous_minds",{pack:pack(),hours:2});$("pack").value=JSON.stringify(r.pack,null,2);editPack();
+ refreshClockEditor();invalidateContractEvidence();$("lab-summary").hidden=true;$("result").textContent="Autonomous Minds enabled. Review controlled types, validate and trial before creating a new world.";
+});
 bind("living-agents",async()=>{
  const r=await api("living_agents",{pack:pack(),hours:2});$("pack").value=JSON.stringify(r.pack,null,2);editPack();
  refreshClockEditor();invalidateContractEvidence();$("lab-summary").hidden=true;$("result").textContent="Living Agents enabled. Review the activity tags and hourly schedules, then validate and trial before creating.";

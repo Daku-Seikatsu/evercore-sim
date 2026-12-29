@@ -8,6 +8,9 @@ import json
 import re
 from collections import Counter
 from .genesis_activity import activity_kind, activity_view, contact_pair, CONTACT_KINDS
+from .genesis_minds import (TRAITS, MAX_MEMORY, MAX_RELATIONS, MAX_CONTACTS, AFFINITY,
+                            GOAL_STATUS, new_mind, idle_goal, routine, movement_choice,
+                            preference, target_order, remember)
 
 MAX_TYPES = 16
 MAX_ENTITIES = 1024
@@ -61,7 +64,14 @@ def interaction_work(spec):
     scans=sum(repeats.get(r["id"],1)*(bool(r["target"])+sum(e["op"]=="disperse" for e in r["effects"]))
               for r in spec["rules"])
     # Bound repeated solo work as well in new packs, without changing schema 1.
-    return max(scans,max(repeats.values(),default=0))
+    base=max(scans,max(repeats.values(),default=0))
+    if spec.get("schema")==4:
+        # One additional linear planning/validation pass and bounded memory
+        # housekeeping. Controlled target scans replace, not duplicate, the
+        # original scans. Charge linear work in capacity-squared budget units.
+        linear=24+4*sum(repeats.get(r["id"],1) for r in spec["rules"])
+        return base+(linear+spec["capacity"]-1)//spec["capacity"]
+    return base
 
 def _pure_movement(rule):
     return rule["interval"]==1 and all(e["op"] in MOVEMENT_OPS for e in rule["effects"])
@@ -97,7 +107,7 @@ def living_agents(spec,hours=2):
     """Opt-in activity metadata around real single-effect rules, never new inferred rules."""
     number(hours,1,HOURS_PER_DAY,"movement hours")
     pack=validate(spec)
-    if pack["schema"]==3:raise ValueError("Pack already has Living Agents; edit its schedules")
+    if pack["schema"]>=3:raise ValueError("Pack already has Living Agents; edit its schedules")
     if pack["schema"]==1:pack=living_clock(pack,hours)
     daily={e["rule"] for e in pack["clock"]["daily"]}
     pack["schema"]=3
@@ -113,6 +123,23 @@ def living_agents(spec,hours=2):
                                    "start":phase[kind] if hourly else 0,"end":23})
     return validate(pack)
 
+
+def autonomous_minds(spec,hours=2):
+    """Explicit new pack upgrade; select rule actors rather than inventing NPCs."""
+    number(hours,1,HOURS_PER_DAY,"movement hours")
+    pack=validate(spec)
+    if pack["schema"]==4:raise ValueError("Pack already has Autonomous Minds")
+    if pack["schema"]<3:pack=living_agents(pack,hours)
+    # Static solo production is not a personality by default. Include movement,
+    # targeted interactions and conversion actors; otherwise expose passive
+    # authored actors for explicit review. Users can edit the type allowlist.
+    eligible={r["actor"] for r in pack["rules"]
+              if any(e["op"] in MOVEMENT_OPS+("convert","emit") and e["side"]=="actor" for e in r["effects"])
+              or r["target"]}
+    if not eligible:eligible={r["actor"] for r in pack["rules"]}
+    pack["schema"]=4
+    pack["minds"]={"types":[t["id"] for t in pack["types"] if t["id"] in eligible]}
+    return validate(pack)
 
 def _validate_activities(spec):
     rules={r["id"]:r for r in spec["rules"]}
@@ -140,9 +167,9 @@ def validate(spec):
     """Validate all references, domains and action semantics before execution."""
     if not isinstance(spec,dict):raise ValueError("Invalid mechanics pack fields")
     schema=spec.get("schema")
-    extra=" clock activities" if type(schema) is int and schema==3 else " clock" if type(schema) is int and schema==2 else ""
+    extra=" clock activities minds" if type(schema) is int and schema==4 else " clock activities" if type(schema) is int and schema==3 else " clock" if type(schema) is int and schema==2 else ""
     shape(spec,"schema name width height capacity types groups rules"+extra,"mechanics pack")
-    number(schema,1,3,"schema"); label(spec["name"])
+    number(schema,1,4,"schema"); label(spec["name"])
     for k in ("width","height"): number(spec[k],2,64,k)
     cap=number(spec["capacity"],1,MAX_ENTITIES,"capacity")
     types={}
@@ -212,7 +239,14 @@ def validate(spec):
         for e in r["effects"][:-1]:
             if e["op"] in ("convert","remove"): raise ValueError("Convert/remove must be final effect")
     if schema>=2:_validate_clock(spec["clock"],spec["rules"])
-    if schema==3:_validate_activities(spec)
+    if schema>=3:_validate_activities(spec)
+    if schema==4:
+        shape(spec["minds"],"types","minds")
+        allowed=array(spec["minds"]["types"],1,MAX_TYPES);seen_minds=set()
+        for t in allowed:
+            kind(t)
+            if t in seen_minds:raise ValueError("Duplicate autonomous type")
+            seen_minds.add(t)
     # Worst-case target scans per full day (including substeps) remain bounded.
     if cap*cap*interaction_work(spec)>MAX_WORK:
         raise ValueError("Target-search work budget exceeded; reduce capacity or interaction rules")
@@ -224,7 +258,10 @@ class GenesisWorld:
         self.seed=number(seed,0,2**63-1,"seed")
         self.day=0; self.hour=0; self.next_id=1; self.next_event=1; self.entities={}; self.events=[]
         self.hourly=self._spec["schema"]>=2
-        self.living_agents=self._spec["schema"]==3
+        self.living_agents=self._spec["schema"]>=3
+        self.autonomous=self._spec["schema"]==4
+        self._mind_types=set(self._spec.get("minds",{}).get("types",[]))
+        self._minds={}
         clock=self._spec.get("clock",{})
         self._movement={e["rule"]:e for e in clock.get("movement",[])}
         self._daily_hours={e["rule"]:e["hour"] for e in clock.get("daily",[])}
@@ -267,6 +304,7 @@ class GenesisWorld:
         if len(self.entities)>=self._spec["capacity"]: return None
         n=self.next_id; self.next_id+=1; x,y=self._position(x,y)
         self.entities[n]={"id":n,"type":kind,"x":x,"y":y,"attrs":self._defaults(kind),"last":0}
+        if kind in self._mind_types:self._minds[n]=new_mind(self.seed,n,self.day*24+self.hour)
         return self.entities[n]
 
     def _event(self,r,actor,target,changed,parents,before):
@@ -283,6 +321,8 @@ class GenesisWorld:
             event["participants"]=({"actor":before[actor["id"]],"target":before[target["id"]] if target else None}
                                    if r["id"] in self._activities else None)
         self.events.append(event)
+        if self.autonomous and r["id"] in self._activities:
+            remember(self._minds,event,self._activities[r["id"]]["kind"])
         for n in {actor["id"],target["id"] if target else 0}|{c["id"] for c in changed}:
             if n in self.entities: self.entities[n]["last"]=eid
         # Bounded history. Drop stale pointers and prune parents to retained evidence.
@@ -348,6 +388,15 @@ class GenesisWorld:
             new=self.entities.get(n)
             if new!=old: changes.append({"id":n,"before":old,"after":deepcopy(new)})
         for n in spawned: changes.append({"id":n,"before":None,"after":deepcopy(self.entities[n])})
+        if self.autonomous:
+            for n,old in before.items():
+                current=self.entities.get(n)
+                if current is None or current["type"] not in self._mind_types:
+                    self._minds.pop(n,None)
+                elif n not in self._minds:
+                    self._minds[n]=new_mind(self.seed,n,self.day*24+self.hour)
+                elif old["type"]!=current["type"]:
+                    self._minds[n]["goal"]=idle_goal(self.day*24+self.hour)
         if changes or emitted: self._event(r,a,b,changes,[old["last"] for old in before.values()],before)
 
     def _day(self):
@@ -370,29 +419,84 @@ class GenesisWorld:
         due=[r for r in self._rules if self._hour_due(r)]
         if due:self._execute(due)
 
+    def _movement_plan(self,rules):
+        """Preselect one due movement for each controlled actor; keep all other effects."""
+        chosen={};scores={};due_types=set()
+        stamp=self.day*24+self.hour
+        positions=Counter((e["type"],e["x"],e["y"]) for e in self.entities.values())
+        for r in rules:
+            if r["actor"] not in self._mind_types or not movement_choice(r):continue
+            due_types.add(r["actor"])
+            for n,a in self.entities.items():
+                if a["type"]!=r["actor"] or n not in self._minds:continue
+                if not self._holds(r["conditions"],"actor",a) or self._roll(n,r["id"],1000)>=r["chance"]:continue
+                mind=self._minds[n];b=None;best=None
+                if r["target"]:
+                    for m,e in self.entities.items():
+                        if m==n or e["type"]!=r["target"]:continue
+                        distance=abs(e["x"]-a["x"])+abs(e["y"]-a["y"])
+                        if distance>r["radius"] or not self._holds(r["conditions"],"target",e):continue
+                        # An arrived agent can stay at its authored destination.
+                        order=target_order(self.seed,n,mind,r,m,distance)
+                        if best is None or order<best:best=order;b=e
+                    if b is None:continue
+                if all(f["op"]=="disperse" for f in r["effects"]):
+                    x,y=a["x"],a["y"];kind=a["type"];here=positions[kind,x,y]
+                    if here<2 or not any(positions[(kind,*self._position(x+dx,y+dy))]<here
+                                         for dx,dy in ((0,1),(0,-1),(1,0),(-1,0))):continue
+                target=b["id"] if b else 0
+                score=preference(self.seed,mind,r,target,self.hour)
+                if n not in scores or score>scores[n]:
+                    scores[n]=score;chosen[n]=(r["id"],target)
+        # Keep the previous decision on hours with no scheduled movement. A
+        # due hour without any eligible movement explicitly reports idle.
+        for n,a in self.entities.items():
+            if a["type"] not in due_types or n not in self._minds:continue
+            r=chosen.get(n)
+            self._minds[n]["goal"]={"rule":r[0],"target":r[1],"status":"blocked","stamp":stamp} if r else idle_goal(stamp)
+        return chosen
+
     def _execute(self,rules):
         # Snapshot cohort per scheduled tick. Spawned/converted entities can act
         # at the next tick; one successful rule per actor per priority.
+        if self.autonomous:rules=list(rules)
         cohort={n:e["type"] for n,e in self.entities.items()}
+        planned=self._movement_plan(rules) if self.autonomous else {}
         occupied=set(); converted=set()
         for r in rules:
             ids=list(self.entities)
             for n in ids:
                 a=self.entities.get(n)
                 if not a or n in converted or cohort.get(n)!=r["actor"] or a["type"]!=r["actor"]:continue
+                controlled=self.autonomous and n in self._minds and movement_choice(r)
+                if controlled and (n not in planned or planned[n][0]!=r["id"]):continue
                 if (n,r["priority"]) in occupied or not self._holds(r["conditions"],"actor",a):continue
                 if self._roll(n,r["id"],1000)>=r["chance"]:continue
                 b=None
-                if r["target"]:
+                if controlled and r["target"]:
+                    # Recheck the chosen participant after earlier rules; never
+                    # act on stale/unavailable targets or do a second full scan.
+                    b=self.entities.get(planned[n][1])
+                    if (b is None or b["type"]!=r["target"] or b["id"]==n
+                        or abs(b["x"]-a["x"])+abs(b["y"]-a["y"])>r["radius"]
+                        or not self._holds(r["conditions"],"target",b)):continue
+                elif r["target"]:
                     best=None
+                    social=self.autonomous and n in self._minds and self._activities.get(r["id"],{}).get("kind")=="conversation"
                     for m in ids:
                         e=self.entities.get(m)
                         if not e or m==n or e["type"]!=r["target"]:continue
                         distance=abs(e["x"]-a["x"])+abs(e["y"]-a["y"])
                         if distance>r["radius"] or not self._holds(r["conditions"],"target",e):continue
-                        if best is None or (distance,m)<best:best=(distance,m);b=e
+                        # Autonomous conversation partners are chosen from the
+                        # same eligible nearest group, with affinity/personality
+                        # breaking equal-distance ties. No contact effect is skipped.
+                        order=target_order(self.seed,n,self._minds[n],r,m,distance) if social else (distance,m)
+                        if best is None or order<best:best=order;b=e
                     if b is None: continue
+                origin=(a["x"],a["y"]) if controlled else None
                 self._apply(r,a,b);occupied.add((n,r["priority"]))
+                if controlled:self._minds[n]["goal"]["status"]="moved" if origin!=(a["x"],a["y"]) else "stationary"
                 for effect in r["effects"]:
                     if effect["op"]=="convert":converted.add(n if effect["side"]=="actor" else b["id"])
         self._trim()
@@ -413,13 +517,13 @@ class GenesisWorld:
         if budget_days*self._spec["capacity"]**2*max(1,interaction_work(self._spec))>MAX_WORK*4:
             raise ValueError("Advance work budget exceeded; use smaller batches")
         # Copy mutable state; failed batches must not partially advance the clock.
-        old=(self.day,self.hour,self.next_id,self.next_event,deepcopy(self.entities),deepcopy(self.events))
+        old=(self.day,self.hour,self.next_id,self.next_event,deepcopy(self.entities),deepcopy(self.events),deepcopy(self._minds))
         active,state_changes=Counter(),Counter()
         self._activity=(active,state_changes)
         try:
             for _ in range(steps):tick()
         except Exception:
-            self.day,self.hour,self.next_id,self.next_event,self.entities,self.events=old;raise
+            self.day,self.hour,self.next_id,self.next_event,self.entities,self.events,self._minds=old;raise
         finally:
             self._activity=None
         self._last_activity={"active_rules":dict(active),"state_changes":dict(state_changes)}
@@ -431,6 +535,7 @@ class GenesisWorld:
               "next_id":self.next_id,"next_event":self.next_event,
               "entities":list(self.entities.values()),"events":self.events}
         if self.hourly:data["hour"]=self.hour
+        if self.autonomous:data["minds"]=[self._minds[n] for n in sorted(self._minds)]
         return deepcopy(data)
 
     def digest(self):return hashlib.sha256(canonical(self.snapshot()).encode()).hexdigest()
@@ -440,6 +545,19 @@ class GenesisWorld:
                 "population":len(self.entities),"events":self.next_event-1,"digest":self.digest()}
         if self.hourly:result["hour"]=self.hour
         return result
+
+    def mind_summaries(self):
+        """Bounded light observations; relationships and memories fetched on selection."""
+        return [{"id":n,"traits":deepcopy(m["traits"]),"routine":routine(m,self.hour),
+                 "shift":m["shift"],"goal":deepcopy(m["goal"]),"contacts":len(m["relations"])}
+                for n,m in sorted(self._minds.items())]
+
+    def mind_view(self,n):
+        number(n,1,self.next_id-1,"entity id")
+        if n not in self._minds:raise ValueError("Entity has no autonomous mind")
+        mind=deepcopy(self._minds[n]);mind["routine"]=routine(mind,self.hour)
+        mind["attributes"]=deepcopy(self.entities[n]["attrs"])
+        return mind
 
     def recent_activities(self,limit=32):
         """Bounded, detached activity views from actual retained events."""
@@ -476,12 +594,13 @@ class GenesisWorld:
 
     @classmethod
     def restore(cls,snapshot):
-        if not isinstance(snapshot,dict) or snapshot.get("format") not in ("evercore-genesis-1","evercore-genesis-2","evercore-genesis-3"):raise ValueError("Unknown Genesis save format")
+        if not isinstance(snapshot,dict) or snapshot.get("format") not in ("evercore-genesis-1","evercore-genesis-2","evercore-genesis-3","evercore-genesis-4"):raise ValueError("Unknown Genesis save format")
         hourly=snapshot["format"]!="evercore-genesis-1"
-        agents=snapshot["format"]=="evercore-genesis-3"
-        shape(snapshot,"format spec seed day next_id next_event entities events"+(" hour" if hourly else ""),"snapshot")
+        agents=snapshot["format"] in ("evercore-genesis-3","evercore-genesis-4")
+        minds=snapshot["format"]=="evercore-genesis-4"
+        shape(snapshot,"format spec seed day next_id next_event entities events"+(" hour" if hourly else "")+(" minds" if minds else ""),"snapshot")
         w=cls(snapshot["spec"],snapshot["seed"])
-        if hourly!=w.hourly or agents!=w.living_agents:raise ValueError("Clock/save format mismatch")
+        if hourly!=w.hourly or agents!=w.living_agents or minds!=w.autonomous:raise ValueError("Clock/save format mismatch")
         w.day=number(snapshot["day"],0,MAX_DAY,"day")
         if hourly:w.hour=number(snapshot["hour"],0,0 if w.day==MAX_DAY else 23,"hour")
         w.next_id=number(snapshot["next_id"],1,2**63-1,"next entity")
@@ -550,4 +669,64 @@ class GenesisWorld:
         if any(e["last"] and e["last"] not in known for e in w.entities.values()):raise ValueError("Invalid last event")
         if not events and w.next_event!=1:raise ValueError("Missing event history")
         if len(events)!=min(w.next_event-1,MAX_EVENTS):raise ValueError("Invalid retained history length")
-        w.events=deepcopy(events);return w
+        w.events=deepcopy(events)
+        if minds:w._restore_minds(snapshot["minds"])
+        return w
+
+    def _restore_minds(self,records):
+        expected={n for n,e in self.entities.items() if e["type"] in self._mind_types}
+        current_stamp=self.day*24+self.hour
+        history={e["id"]:e for e in self.events}
+        restored={};last_id=0
+        for m in array(records,0,self._spec["capacity"]):
+            shape(m,"id traits shift goal memory relations","mind")
+            n=number(m["id"],1,self.next_id-1,"mind id")
+            if n<=last_id or n not in expected:raise ValueError("Invalid mind ownership")
+            last_id=n
+            generated=new_mind(self.seed,n)
+            shape(m["traits"]," ".join(TRAITS),"personality")
+            for key in TRAITS:number(m["traits"][key],0,100,"trait")
+            number(m["shift"],0,5,"routine shift")
+            if m["traits"]!=generated["traits"] or m["shift"]!=generated["shift"]:
+                raise ValueError("Invalid deterministic personality")
+            g=shape(m["goal"],"rule target status stamp","goal")
+            number(g["stamp"],0,current_stamp,"goal time")
+            target=number(g["target"],0,self.next_id-1,"goal target")
+            if not isinstance(g["rule"],str) or g["status"] not in GOAL_STATUS:raise ValueError("Invalid goal")
+            if g["rule"]:
+                r=self._rules_by_id.get(g["rule"])
+                if (r is None or not movement_choice(r) or r["actor"]!=self.entities[n]["type"]
+                    or bool(r["target"])!=bool(target) or target==n or g["status"]=="idle"):
+                    raise ValueError("Invalid movement goal")
+            elif target or g["status"]!="idle":raise ValueError("Invalid idle goal")
+            previous=0;previous_stamp=0
+            for mem in array(m["memory"],0,MAX_MEMORY):
+                shape(mem,"event rule kind other side stamp","memory")
+                eid=number(mem["event"],previous+1,self.next_event-1,"memory event")
+                stamp=number(mem["stamp"],max(1,previous_stamp),current_stamp,"memory time")
+                previous=eid;previous_stamp=stamp
+                other=number(mem["other"],0,self.next_id-1,"memory participant")
+                if (not isinstance(mem["rule"],str) or mem["rule"] not in self._activities
+                    or mem["kind"]!=self._activities[mem["rule"]]["kind"]
+                    or mem["side"] not in ("actor","target") or other==n or (mem["side"]=="target" and not other)):
+                    raise ValueError("Invalid memory")
+                e=history.get(eid)
+                opposite="target" if mem["side"]=="actor" else "actor"
+                if e and (e["rule"]!=mem["rule"] or e[mem["side"]]!=n or e[opposite]!=other
+                          or e["day"]*24+e["hour"]!=stamp):raise ValueError("Memory contradicts journal")
+            previous=0
+            for rel in array(m["relations"],0,MAX_RELATIONS):
+                shape(rel,"id score count last","relationship")
+                other=number(rel["id"],previous+1,self.next_id-1,"relationship id")
+                previous=other
+                if other==n:raise ValueError("Cannot relate to self")
+                eid=number(rel["last"],1,self.next_event-1,"relationship event")
+                count=number(rel["count"],1,min(MAX_CONTACTS,eid),"contact count")
+                number(rel["score"],max(-100,-3*count),min(100,2*count),"affinity")
+                e=history.get(eid)
+                if e and (set((e["actor"],e["target"]))!={n,other}
+                          or self._activities.get(e["rule"],{}).get("kind") not in AFFINITY):
+                    raise ValueError("Relationship contradicts journal")
+            restored[n]=deepcopy(m)
+        if set(restored)!=expected:raise ValueError("Missing autonomous mind")
+        self._minds=restored

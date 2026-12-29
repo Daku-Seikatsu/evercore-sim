@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 import time
 import sqlite3
-from .genesis import GenesisWorld,validate,number,living_clock,living_agents
+from .genesis import GenesisWorld,validate,number,living_clock,living_agents,autonomous_minds
 from .genesis_store import GenesisStore
 from .genesis_lab import lab
 from .genesis_architect import architect, extract_contract, validate_contract, verify_contract
@@ -38,16 +38,17 @@ def main(argv=None):
         if name!="validate":q.add_argument("--seed",type=int,default=42);q.add_argument("--days",type=int,default=10)
         if name=="lab":q.add_argument("--seeds",type=int,default=3)
         if name=="balance":q.add_argument("--rule",required=True);q.add_argument("--type",required=True);q.add_argument("--target",required=True,type=int);q.add_argument("--out",required=True)
-    for name in ("living-clock","living-agents"):
+    for name in ("living-clock","living-agents","autonomous-minds"):
         q=sub.add_parser(name);q.add_argument("pack");q.add_argument("--hours",type=int,default=2);q.add_argument("--out",required=True)
     q=sub.add_parser("create");q.add_argument("db");q.add_argument("pack");q.add_argument("--seed",type=int,default=42)
-    for name in ("run","status","watch","export","backup","studio"):
+    for name in ("run","status","watch","export","backup","studio","mind"):
         q=sub.add_parser(name);q.add_argument("db")
         if name=="run":
             amount=q.add_mutually_exclusive_group();amount.add_argument("--days",type=int,default=1);amount.add_argument("--hours",type=int)
         if name=="watch":q.add_argument("--interval",type=int,default=1);q.add_argument("--ticks",type=int,default=0);q.add_argument("--hourly",action="store_true")
         if name in ("export","backup"):q.add_argument("out")
         if name=="studio":q.add_argument("--port",type=int,default=8765)
+        if name=="mind":q.add_argument("entity",type=int)
     a=p.parse_args(argv)
     try:
         if a.command=="library":
@@ -76,8 +77,8 @@ def main(argv=None):
             elif a.command=="trial":result=trial(pack,a.seed,a.days)
             elif a.command=="lab":result=lab(pack,a.seed,a.seeds,a.days)
             else:result=balance(pack,a.rule,a.type,a.target,a.seed,a.days);write_pack(a.out,result["pack"])
-        elif a.command in ("living-clock","living-agents"):
-            upgrade=living_agents if a.command=="living-agents" else living_clock
+        elif a.command in ("living-clock","living-agents","autonomous-minds"):
+            upgrade={"living-clock":living_clock,"living-agents":living_agents,"autonomous-minds":autonomous_minds}[a.command]
             result=upgrade(read_pack(a.pack),a.hours);write_pack(a.out,result)
         elif a.command=="studio":
             from .genesis_studio import launch
@@ -94,6 +95,7 @@ def main(argv=None):
                     else:w.advance(a.days)
                     store.save(w,rev)
                 elif a.command=="export":write_pack(a.out,w.spec)
+                elif a.command=="mind":print(json.dumps(w.mind_view(a.entity),indent=2));return 0
                 elif a.command=="watch":
                     number(a.interval,1,86400,"interval");number(a.ticks,0,365000,"ticks")
                     completed=0

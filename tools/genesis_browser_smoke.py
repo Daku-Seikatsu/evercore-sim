@@ -25,10 +25,10 @@ def main():
                     page=browser.new_page(viewport={"width":1200,"height":900},bypass_csp=bool(args.axe_script))
                     errors=[];page.on("pageerror",lambda e:errors.append(str(e)))
                     page.goto(f"http://127.0.0.1:{server.server_port}/")
-                    def scan(label):
+                    def scan(label,target=page):
                         if not args.axe_script:return
-                        page.add_script_tag(path=str(args.axe_script.resolve()))
-                        report=page.evaluate("""async () => { const r=await axe.run(document,{runOnly:{type:"tag",values:["wcag2a","wcag2aa","wcag21a","wcag21aa"]}}); return {passes:r.passes.length,incomplete:r.incomplete.map(x=>x.id),violations:r.violations.map(x=>({id:x.id,nodes:x.nodes.map(n=>({target:n.target,summary:n.failureSummary}))}))}; }""")
+                        target.add_script_tag(path=str(args.axe_script.resolve()))
+                        report=target.evaluate("""async () => { const r=await axe.run(document,{runOnly:{type:"tag",values:["wcag2a","wcag2aa","wcag21a","wcag21aa"]}}); return {passes:r.passes.length,incomplete:r.incomplete.map(x=>x.id),violations:r.violations.map(x=>({id:x.id,nodes:x.nodes.map(n=>({target:n.target,summary:n.failureSummary}))}))}; }""")
                         print(label,json.dumps(report),flush=True)
                         assert report["passes"],"Empty axe result"
                         violations.extend(report["violations"])
@@ -354,6 +354,58 @@ def main():
                             assert not errors3,errors3
                             page3.close()
                         finally:server3.shutdown();thread3.join()
+                    # Schema 4 is explicit and tested independently of all earlier formats.
+                    minds=GenesisStudio(Path(d)/"minds.db")
+                    with make_server(minds,0,genesis=True) as server4:
+                        thread4=threading.Thread(target=server4.serve_forever,daemon=True);thread4.start()
+                        try:
+                            page4=browser.new_page(viewport={"width":1200,"height":900},bypass_csp=bool(args.axe_script))
+                            errors4=[];page4.on("pageerror",lambda e:errors4.append(str(e)))
+                            page4.goto(f"http://127.0.0.1:{server4.server_port}/")
+                            page4.locator("#clock-mode").select_option("minds")
+                            page4.locator("#prompt").fill("Crystal workshop")
+                            with patch("evercore.genesis_planner.OllamaPlanner",side_effect=AssertionError("Unexpected model")):
+                                page4.get_by_role("button",name="Generate mechanics").click()
+                                expect(page4.locator("#result")).to_contain_text('"backend": "native"',timeout=15000)
+                                assert page4.evaluate("() => JSON.parse($('pack').value).schema") == 4
+                            courier={"schema":1,"name":"Mind browser","width":8,"height":8,"capacity":8,
+                                     "types":[entity("courier","Courier",attr("charge",0)),entity("depot","Depot",attr("charge",20))],
+                                     "groups":[group("courier",2,1,2),group("depot",1,6,2)],
+                                     "rules":[rule("chat","Conversation","courier",[effect("emit")],target="courier",radius=2,priority=90),
+                                              rule("route","Travel to depot","courier",[effect("approach")],target="depot",radius=8,priority=50)]}
+                            page4.locator("#pack").fill(json.dumps(courier))
+                            page4.locator("#autonomous-minds").click()
+                            expect(page4.locator("#result")).to_contain_text("Autonomous Minds enabled")
+                            page4.get_by_text("Autonomous Minds types",exact=True).click()
+                            expect(page4.get_by_role("checkbox",name="Courier")).to_be_checked()
+                            expect(page4.get_by_role("checkbox",name="Depot")).not_to_be_checked()
+                            scan("Genesis minds editor",page4)
+                            page4.get_by_role("button",name="Create world").click()
+                            page4.locator("#entities button").first.click()
+                            expect(page4.locator("#mind-traits")).to_contain_text("curiosity")
+                            expect(page4.locator("#mind-attributes")).to_contain_text("charge: 0")
+                            expect(page4.locator("#mind-goal")).to_contain_text("idle")
+                            traits=page4.locator("#mind-traits").inner_text()
+                            for hour in (1,2):
+                                page4.get_by_role("button",name="+1 hour").click()
+                                expect(page4.locator("#day")).to_contain_text(f"{hour:02d}:00")
+                            expect(page4.locator("#mind-goal")).to_contain_text("Travel to depot")
+                            expect(page4.locator("#mind-goal")).to_contain_text("moved")
+                            expect(page4.locator("#mind-relations")).to_contain_text("affinity +2")
+                            expect(page4.locator("#mind-memory")).to_contain_text("conversation")
+                            assert page4.evaluate("() => state.world.entities[0].x===2 && !('memory' in state.world.minds[0])")
+                            scan("Genesis minds inspector",page4)
+                            page4.set_viewport_size({"width":390,"height":844})
+                            scan("Genesis minds mobile",page4)
+                            assert page4.evaluate("document.documentElement.scrollWidth <= window.innerWidth+2")
+                            page4.reload()
+                            page4.locator("#entities button").first.click()
+                            expect(page4.locator("#mind-traits")).to_have_text(traits)
+                            expect(page4.locator("#mind-relations")).to_contain_text("affinity +2")
+                            expect(page4.locator("#mind-memory")).to_contain_text("conversation")
+                            assert not errors4,errors4
+                            page4.close()
+                        finally:server4.shutdown();thread4.join()
                     browser.close()
             finally:server.shutdown();thread.join()
     assert not violations,violations

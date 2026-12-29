@@ -390,6 +390,76 @@ python -m evercore genesis create agents.db agents.json
 python -m evercore genesis studio agents.db
 ```
 
+## Autonomous Minds (format 4, development preview)
+
+Choose **Autonomous Minds** in Studio's simulation clock selector when
+generating a new pack, or use **Enable Autonomous Minds** on a reviewed
+schema-1–3 pack. This creates schema 4, keeping the Living Agents schedules
+and adding an explicit allowlist, for example:
+
+```json
+{"minds":{"types":["farmer","resident"]}}
+```
+
+Automatic selection chooses authored movement, contact, conversion or
+emitting actors, with an actor fallback for worlds without those rules.
+It does not select ordinary static stock holders solely because they
+receive resources. Review the allowlist in the visual editor.
+The feature uses no Ollama, network or arbitrary executable code.
+
+Each controlled entity has four integer personality traits (curiosity,
+sociability, caution, diligence) and a staggered shift generated from the
+seed and entity ID. Its 24-hour rhythm progresses through rest, work,
+social and explore preference phases. These phases influence movement
+choice but do not impose literal sleep, jobs, needs or time skips.
+At each due movement tick the agent selects at most one eligible
+actor-only movement rule. Authored priorities are authoritative; individual
+traits, rhythm, destination continuity, affinity and deterministic
+tie-breaking resolve competing eligible routes or equally near targets.
+For recorded conversation rules, controlled actors also resolve equally near
+partners using individual ties and affinity, without changing conversation
+frequency. Rules still enforce original conditions, chance and radius. An arriving
+agent may stay at its destination; if an earlier rule invalidates a planned
+target or condition, the decision reports blocked instead of fabricating
+a move. Mixed effects, transfers, combat, production, conversions and other
+non-movement effects are never suppressed by the mind planner; the
+original scheduling and per-priority semantics still apply to them.
+Actor-only pure movement may have several authored movement effects in
+one selected rule. The dotted selected-goal indicator is a destination
+reference, not a navigation path.
+
+Every actual tagged interaction updates a bounded personal memory of up to
+eight events. For two controlled entities, real conversation and exchange
+increase affinity by 1, aid by 2, and fictional combat decreases it by 3;
+scores clamp to -100…100, contact counts cap at 255, and at most eight
+relationships are retained by recency. A profile is independent of the
+general retained event journal and survives save/reload. Affinity is a
+transparent interaction score, not a claim about emotions or dialogue
+intelligence. New entities get deterministic traits; conversions between
+controlled types preserve identity and memories but reset the movement
+goal. Removed or uncontrolled entities no longer have an active mind.
+Existing stocks and attributes are the authoritative inventory, never
+duplicated into a second balance.
+
+Inspect a character for its traits, current preference phase, last movement
+decision, actual attributes, relationships and memories. The main state API
+returns lightweight mind summaries; selected profiles are fetched individually
+with revision checks. Schema 4 saves use `evercore-genesis-4`, validate
+ownership, deterministic traits, record limits and retained event
+references, and roll back mind state with failed batches. Older schema 1–3
+packs and save digests are unchanged. Upgrade/export into a fresh world,
+not an in-place save migration. The planner has no free-form goal
+invention, full pathfinding, physical collision avoidance, or hidden
+autonomous economy. New behaviors still require authored executable rules.
+
+```sh
+python -m evercore genesis autonomous-minds agents.json --out minds.json
+python -m evercore genesis lab minds.json --seed 42 --seeds 3 --days 10
+python -m evercore genesis create minds.db minds.json
+python -m evercore genesis mind minds.db 1
+python -m evercore genesis studio minds.db
+```
+
 ## Mechanics language (format 1)
 
 Root object: schema=1, name, width/height (2–64), capacity (1–1024), types,

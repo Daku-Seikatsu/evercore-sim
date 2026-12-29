@@ -1,7 +1,7 @@
 """Local Genesis Studio using the existing authenticated loopback transport."""
 import threading
 import webbrowser
-from .genesis import GenesisWorld,validate,number,shape,living_clock,living_agents
+from .genesis import GenesisWorld,validate,number,shape,living_clock,living_agents,autonomous_minds
 from .genesis_planner import plan,trial,balance,GenesisPlanError
 from .genesis_native import NativePromptError
 from .genesis_store import GenesisStore
@@ -24,6 +24,7 @@ class GenesisStudio:
             result["world"]={"summary":w.summary(),"spec":w.spec,"map_seed":str(w.seed),"entities":list(w.entities.values()),
                              "events":[{k:v for k,v in e.items() if k not in ("changes","participants")} for e in w.events[-60:]]}
             if w.living_agents:result["world"]["activities"]=w.recent_activities()
+            if w.autonomous:result["world"]["minds"]=w.mind_summaries()
         return result
     def advance(self,amount,*,hours=False):
         snapshot=self.world.snapshot()
@@ -43,16 +44,17 @@ class GenesisStudio:
         fields={"state":"op","generate":"op prompt backend model seed","trial":"op pack seed days",
                 "requirements":"op prompt model seed","architect":"op prompt contract model seed","balance":"op pack rule type target seed days","lab":"op pack seed seeds days","create":"op pack seed","step":"op revision days",
                 "run":"op revision enabled","validate":"op pack","living_clock":"op pack hours","living_agents":"op pack hours",
-                "step_hour":"op revision","speed":"op revision value"}
+                "step_hour":"op revision","speed":"op revision value","autonomous_minds":"op pack hours",
+                "mind":"op revision entity"}
         op=req.get("op")
         if not isinstance(op,str) or op not in fields:raise ValueError("Unknown operation")
         shape(req,fields[op]+(" clock" if op=="generate" and "clock" in req else ""),"request")
         with self.lock:
             if op=="state":return self.state()
             if op=="validate":return {"pack":validate(req["pack"])}
-            if op in ("living_clock","living_agents"):
+            if op in ("living_clock","living_agents","autonomous_minds"):
                 if self.world or (self.job and self.job["status"]=="pending"):raise ValueError("Create a new world to change its clock")
-                upgrade=living_agents if op=="living_agents" else living_clock
+                upgrade={"living_clock":living_clock,"living_agents":living_agents,"autonomous_minds":autonomous_minds}[op]
                 return {"pack":upgrade(req["pack"],req["hours"])}
             if op in ("generate","trial","balance","lab","requirements","architect"):
                 if self.job and self.job["status"]=="pending":raise ValueError("A calculation is already running")
@@ -61,12 +63,12 @@ class GenesisStudio:
                 if op=="generate":
                     prompt,backend,model=req["prompt"],req["backend"],req["model"]
                     clock=req.get("clock","daily")
-                    if clock not in ("daily","living","agents"):raise ValueError("Unknown clock mode")
+                    if clock not in ("daily","living","agents","minds"):raise ValueError("Unknown clock mode")
                     def work():
                         result=plan(prompt,backend,model,seed,timeout=300)
                         if clock=="daily":return result
                         try:
-                            pack=(living_agents if clock=="agents" else living_clock)(result["pack"])
+                            pack={"living":living_clock,"agents":living_agents,"minds":autonomous_minds}[clock](result["pack"])
                             evidence=trial(pack,seed,5)
                             if result["backend"]=="ollama" and not evidence["state_changes"]:raise ValueError("No state changes in hourly trial")
                         except ValueError as exc:
@@ -74,7 +76,8 @@ class GenesisStudio:
                                 "Living clock or agent schedule exceeded the validated workload or produced no changes. Choose the original daily clock or reduce capacity and review the schedule.") from exc
                         return {**result,"pack":pack,
                                 "warning":result.get("warning","")+" (Planner evidence before timing conversion; see the new trial below.)",
-                                "clock_warning":("Living Agents: eligible movement repeats every 2 hours, typed combat/aid/recovery/conversation every 4 hours; other rules stay daily."
+                                "clock_warning":("Autonomous Minds: controlled actors choose among eligible movement rules; persistent bounded profiles and contact memories. Other effects retain authored schedules."
+                                                 if clock=="minds" else "Living Agents: eligible movement repeats every 2 hours, typed combat/aid/recovery/conversation every 4 hours; other rules stay daily."
                                                  if clock=="agents" else "Pure movement rules (interval 1) scheduled every 2 hours; other rules keep daily intervals.")
                                                  +" Review and test the new pack.",
                                 "trial":{"days":5,"exact_replay":evidence["exact_replay"],"state_changes":evidence["state_changes"],"crowding_alerts":evidence["crowding_alerts"]}}
@@ -110,6 +113,7 @@ class GenesisStudio:
                 if self.world or (self.job and self.job["status"]=="pending"):raise ValueError("World already exists or calculation pending")
                 w=GenesisWorld(req["pack"],req["seed"]);self.revision=self.store.create(w);self.world=w;return self.state()
             if not self.world or type(req["revision"]) is not int or req["revision"]!=self.revision:raise ConflictError("Stale revision")
+            if op=="mind":return {"revision":self.revision,"mind":self.world.mind_view(req["entity"])}
             if op=="step":self.running=False;self.advance(number(req["days"],1,10,"days"))
             if op=="step_hour":
                 if not self.world.hourly:raise ValueError("Legacy daily clock")

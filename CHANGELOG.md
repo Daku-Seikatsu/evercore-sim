@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add opt-in Genesis schema 4 Autonomous Minds: deterministic persistent personalities, staggered preference rhythms, individual priority-respecting movement goals, bounded real-event memories and contact affinity, and read-only per-entity profile inspection. Preserve authored non-movement effects and older save formats; validate snapshots and account for planning work within existing budgets.
+
 - Refine Living Agents presentation with distinct type-colored fictional guard uniforms, event-based attack/reaction/gesture poses, non-overlapping bounded speech labels, shared within-cell display slots, and actual resource/aid interaction highlights. Diversify deterministic dialogue using recorded attributes and pair-specific retained contact counts, without modifying simulation rules or save formats.
 
 - Add opt-in Genesis schema 3 Living Agents with bounded typed interactions and hourly schedules for simple fictional combat, aid, recovery and conversation; preserve daily stock transfers, conversions, production and mixed effects. Record participant evidence, validate restored interactions, animate only observed actions, and provide factual templated conversation history without Ollama. New built-in starter packs contain scenario-appropriate interaction and destination rules; old packs and saves retain their mechanics.
