@@ -214,6 +214,21 @@ class GenesisTests(unittest.TestCase):
                     status,_=request("GET","/../genesis.py");self.assertEqual(status,404)
                     self.assertIsNone(s.world)
                 finally:server.shutdown();thread.join()
+    def test_map_seed_is_lossless_on_replay_and_restoring_existing_world(self):
+        with tempfile.TemporaryDirectory() as directory:
+            db=Path(directory)/"visual.db";seed=2**63-1
+            studio=GenesisStudio(db)
+            created=studio.dispatch({"op":"create","pack":novel(),"seed":seed})
+            self.assertEqual(created["world"]["map_seed"],str(seed))
+            before=studio.world.digest()
+            self.assertEqual(studio.dispatch({"op":"state"})["world"]["map_seed"],str(seed))
+            self.assertEqual(studio.world.digest(),before)
+            stepped=studio.dispatch({"op":"step","revision":created["revision"],"days":1})
+            self.assertEqual(stepped["world"]["map_seed"],str(seed))
+            restored=GenesisStudio(db)
+            self.assertEqual(restored.state()["world"]["map_seed"],str(seed))
+            self.assertEqual(restored.world.digest(),studio.world.digest())
+
     def test_store_mismatched_pack_and_corruption(self):
         import sqlite3
         from contextlib import closing

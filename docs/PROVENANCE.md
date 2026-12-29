@@ -37,3 +37,5 @@
 - Genesis trial activity accounting and dense-world regression are original AI-assisted code using Python standard-library counters; no third-party source, model weights or assets bundled.
 
 - Genesis Simulation Testing Lab diagnostics, Studio summary and regression fixtures are original AI-assisted standard-library code; no added dependency, model weights, external data or assets.
+
+- World Architect contract evaluator and procedural isometric map are original AI-assisted code using Python and Canvas standard facilities. The visual direction is inspired by a user-provided market scene; no third-party artwork, character models, game assets or external runtime dependencies are copied or bundled.

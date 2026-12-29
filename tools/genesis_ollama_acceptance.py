@@ -4,6 +4,7 @@ import json
 from evercore.genesis_planner import plan,trial
 from evercore.genesis import GenesisWorld
 from evercore.genesis_lab import lab
+from evercore.genesis_architect import architect, extract_contract
 
 def main():
     p=argparse.ArgumentParser();p.add_argument("--model",default="qwen3:4b");p.add_argument("--timeout",type=int,default=300);a=p.parse_args()
@@ -43,6 +44,8 @@ def main():
     zombie=plan(zombie_prompt,"ollama",a.model,43,timeout=a.timeout)["pack"]
     assert {"survivor","infected","zombie"} <= {t["id"] for t in zombie["types"]}
     z=trial(zombie,43,8)
+    # Bounded diagnostic evidence on failure: retain every original assertion.
+    print(json.dumps({"case":"zombie execution evidence","initial":z["initial"],"final":z["final"],"active_rules":z["state_changes"],"rules":zombie["rules"]}),flush=True)
     assert z["initial"]["counts"].get("survivor")==8
     assert z["final"]["counts"].get("survivor",0)<8
     assert z["final"]["counts"].get("zombie",0)>2
@@ -52,4 +55,27 @@ def main():
     assert zombie_lab["runs"][0]["digest"]==z["final"]["digest"]
     print(json.dumps({"case":"zombie multi-seed lab","seed_count":zombie_lab["seed_count"],"summary":zombie_lab["summary"],"exact_replay":zombie_lab["exact_replay"]}),flush=True)
     print(json.dumps({"case":"zombie","status":"PASS","initial":z["initial"],"final":z["final"],"active_rules":z["state_changes"]},indent=2),flush=True)
+    architect_prompt=("Design an original ink courier workshop. Use exactly one depot and exactly one courier, "
+                      "both with integer ink attribute min 0 max 20. Depot starts with 10 ink, courier 0. "
+                      "They are together at x=1 y=1 in an 8 by 8 grid, capacity 8. "
+                      "Every day the courier actor collects exactly 2 ink from the depot target using a single transfer effect from target, guaranteed chance. "
+                      "The initial and day-five aggregate transfer stock must both be exactly 10 ink; courier has 10 ink on day five. "
+                      "Extract tests for the two exact initial counts, active transfer and conserved stock. No other mechanics.")
+    c=extract_contract(architect_prompt,a.model,57,timeout=a.timeout)
+    def signature(check):
+        return tuple(check[k] for k in ("kind","actor","target","op","side","attribute","result_type","value"))
+    expected={("initial_count","depot","","","","","",1),
+              ("initial_count","courier","","","","","",1),
+              ("active_effect","courier","depot","transfer","target","ink","",2),
+              ("stock_total","","","","","ink","",10)}
+    assert expected <= {signature(check) for check in c["checks"]},c
+    result=architect(architect_prompt,c,a.model,57,timeout=a.timeout)
+    assert result["backend"]=="ollama" and result["accepted"],result["attempts"]
+    assert result["attempts"][-1]["exact_replay"]
+    selected=GenesisWorld(result["pack"],57)
+    assert selected.summary()["counts"]=={"depot":1,"courier":1}
+    assert {e["type"]:e["attrs"]["ink"] for e in selected.entities.values()}=={"depot":10,"courier":0}
+    selected.advance(5)
+    assert {e["type"]:e["attrs"]["ink"] for e in selected.entities.values()}=={"depot":0,"courier":10}
+    print(json.dumps({"case":"reviewed world architect","status":"PASS","contract":c,"verification":result["attempts"][-1]},indent=2),flush=True)
 if __name__=="__main__":main()

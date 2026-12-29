@@ -2,6 +2,36 @@
 
 ## Unreleased
 
+- Add opt-in Genesis schema 5 Intelligent Navigation: deterministic seeded editable terrain, impassable cells, road-first equal-length cardinal routing within authored approach range, reachable alternative destinations, blocked status, bounded route previews and observed-step animation. Keep schema 1–4 replay unchanged, preserve resource and non-movement semantics, and enforce separate navigation work limits for validation, advance, trial and lab.
+
+- Add opt-in Genesis schema 4 Autonomous Minds: deterministic persistent personalities, staggered preference rhythms, individual priority-respecting movement goals, bounded real-event memories and contact affinity, and read-only per-entity profile inspection. Preserve authored non-movement effects and older save formats; validate snapshots and account for planning work within existing budgets.
+
+- Refine Living Agents presentation with distinct type-colored fictional guard uniforms, event-based attack/reaction/gesture poses, non-overlapping bounded speech labels, shared within-cell display slots, and actual resource/aid interaction highlights. Diversify deterministic dialogue using recorded attributes and pair-specific retained contact counts, without modifying simulation rules or save formats.
+
+- Add opt-in Genesis schema 3 Living Agents with bounded typed interactions and hourly schedules for simple fictional combat, aid, recovery and conversation; preserve daily stock transfers, conversions, production and mixed effects. Record participant evidence, validate restored interactions, animate only observed actions, and provide factual templated conversation history without Ollama. New built-in starter packs contain scenario-appropriate interaction and destination rules; old packs and saves retain their mechanics.
+
+- Introduce opt-in Genesis schema 2 with a deterministic 24-hour clock, configurable bounded pure-movement schedules, daily hour overrides, hourly saves/replay, and Studio step/speed/time-of-day controls. Studio generations offer the living clock with fresh trial evidence; existing daily packs/saves and model acceptance retain their original format and semantics.
+- Correct the animation browser smoke wait to use bounded direct evaluation under the unchanged strict CSP.
+
+- Animate Genesis isometric entities between observed simulation positions with bounded, role-specific walking/shambling/robot/animal poses, direction, smooth retargeting, and reduced-motion controls. Cache terrain drawing; keep tactical and saved coordinates authoritative.
+
+- Replace the fixed grass-and-crossroads illustration with seed-stable, scenario-specific procedural scenery and layouts, automatic or manually selected map themes, and visual-only geography. Existing world mechanics and saves remain unchanged.
+
+- Add a default, dependency-free built-in guided prompt compiler with editable named starters (including World War VI), arbitrary declared types and supported effects, bounded execution trial, explicit errors and no model calls. Retain optional Ollama, legacy presets and existing saves.
+
+- Clarify contact conversion ordering and participant semantics in model authoring; include bounded executable evidence in the real-model acceptance log without removing assertions.
+- Render distinct procedural character and object silhouettes based on current type, label and movement; add visual-only session overrides for unusual generated types.
+
+- Add scenario-independent crowding telemetry, opt-in bounded dispersal, a spatial contract check, and accurate map stack counts without changing existing saved mechanics.
+
+- Fix Sunfield Commons market crowding with distributed stalls/fields, persistent delivery goals, bounded rest and resident shopping/home routines; show real recent entity activity. Preserve saved packs.
+- Distinguish explicit initial entity counts from initial transfer-stock totals during model extraction; validate unambiguous count hints and retain typed initial stock evidence.
+
+- Make World Architect extraction use discriminated, compact assertions with one bounded retry for malformed model output; keep strict canonical validation and all acceptance assertions unchanged.
+
+- Add the development-preview World Architect: reviewable requirement extraction, three-seed executable contract evidence, one bounded repair, no fallback, and optional offline contract verification.
+- Add original procedural isometric Genesis Studio map, selectable tactical grid and entity focus; presentation only, no saved-world schema changes.
+
 - Add a read-only Genesis Simulation Testing Lab (CLI, Python and Studio): replay-check 2–8 seeds, track inactive/intermittent rules, state changes, all-entity population decline and transfer-stock pressure within the existing aggregate sandbox budget.
 
 - Fix Genesis trial activity counts when a busy day exceeds retained history; AI pack validation now measures every emitted event without expanding the causal journal.

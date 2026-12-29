@@ -2,7 +2,9 @@
 from collections import Counter
 import hashlib
 
-from .genesis import GenesisWorld, MAX_WORK, canonical, number, validate
+from .genesis import GenesisWorld, MAX_WORK, canonical, number, validate, interaction_work
+from .genesis_navigation import MAX_NAV_WORK,navigation_work
+from .genesis_space import CrowdingTracker, crowding_alerts
 
 MAX_LAB_SEEDS = 8
 MAX_LAB_DAYS = 100
@@ -16,9 +18,11 @@ def validate_lab(pack, seed, seeds, days):
     number(days, 1, MAX_LAB_DAYS, "lab days")
     number(seed, 0, MAX_SEED - seeds + 1, "first seed")
     # Match the single-trial sandbox ceiling across *all* selected seeds.
-    targets = max(1, sum(bool(r["target"]) for r in pack["rules"]))
+    targets = max(1, interaction_work(pack))
     if seeds * days * pack["capacity"]**2 * targets > MAX_WORK * 8:
         raise ValueError("Lab work budget exceeded; choose fewer seeds, days or smaller capacity")
+    if seeds*days*navigation_work(pack)>MAX_NAV_WORK*16:
+        raise ValueError("Lab navigation budget exceeded; choose fewer seeds or days")
     return pack
 
 
@@ -87,6 +91,8 @@ def _mark_pressure(records, snapshot, day):
 def _one_seed(pack, fields, seed, days):
     world = GenesisWorld(pack, seed)
     replay = GenesisWorld.restore(world.snapshot())
+    spatial = CrowdingTracker(pack)
+    spatial.sample(world, 0)
     initial = world.summary()
     start = initial["population"]
     min_population = peak_population = start
@@ -106,6 +112,7 @@ def _one_seed(pack, fields, seed, days):
     final = initial
     for day in range(1, days + 1):
         final = world.advance()
+        spatial.sample(world, day)
         other = replay.advance()
         activity = world.last_activity
         if final["digest"] != other["digest"] or activity != replay.last_activity:
@@ -138,7 +145,7 @@ def _one_seed(pack, fields, seed, days):
         before, after = _combined(stock_initial[attr]), _combined(stock_final[attr])
         stocks.append({"attribute": attr, "initial": before, "final": after,
                        "net_change": after["total"] - before["total"],
-                       "final_by_type": stock_final[attr], **record})
+                       "initial_by_type": stock_initial[attr], "final_by_type": stock_final[attr], **record})
     return {"seed": seed, "exact_replay": True, "initial_population": start,
             "final_population": final["population"], "minimum_population": min_population,
             "minimum_population_day": min_day, "peak_population": peak_population,
@@ -148,7 +155,8 @@ def _one_seed(pack, fields, seed, days):
             "type_population": type_population,
             "lost_initial_types": sorted(set(initial["counts"]) - set(final["counts"])),
             "active_rules": dict(active), "state_changes": dict(changed),
-            "events": final["events"], "digest": final["digest"], "stocks": stocks}
+            "events": final["events"], "digest": final["digest"], "stocks": stocks,
+            "crowding": spatial.report()}
 
 
 def lab(pack, seed=42, seeds=3, days=10):
@@ -200,6 +208,7 @@ def lab(pack, seed=42, seeds=3, days=10):
                 if any(r["type_population"].get(kind, {}).get("first_half_day") is not None for r in runs)
             ],
             "capacity_seeds": [r["seed"] for r in runs if r["capacity_reached"]],
+            "crowding_alerts": crowding_alerts(runs),
             "no_state_change_seeds": [r["seed"] for r in runs if not r["state_changes"]],
             "inactive_rules": [r["rule"] for r in rule_coverage if r["active_seeds"] == 0],
             "intermittent_rules": [r["rule"] for r in rule_coverage if 0 < r["active_seeds"] < seeds],
@@ -207,5 +216,5 @@ def lab(pack, seed=42, seeds=3, days=10):
                                              if r["active_seeds"] and not r["changing_seeds"]],
         },
         "rule_coverage": rule_coverage, "stock_pressure": stocks, "runs": runs,
-        "warning": "Population includes all entity types. Stock bounds, decline and inactivity are descriptive signals, not balance failures or quality scores.",
+        "warning": "Population includes all entity types. Stock bounds, crowding, decline and inactivity are descriptive signals, not balance failures or quality scores.",
     }
