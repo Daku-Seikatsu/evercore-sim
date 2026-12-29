@@ -46,6 +46,70 @@ rules, attributes, conditions and effects, including adding/removing records.
 Validate all references after modifications. A new world is required to apply
 an edited pack; live migration of its schema is not supported.
 
+## World Architect (development preview)
+
+Use **Extract requirements** in the World Architect panel, inspect and edit
+the JSON contract (including unsupported features), then select **Compile and
+verify**. The architect is explicitly local Ollama only; offline examples
+remain accessible via the original Generate mechanics button. It never
+silently substitutes a preset. The same workflow is available from the CLI:
+
+```sh
+python -m evercore genesis requirements --prompt "One courier collects ink from one depot" > contract.json
+# Review/edit contract.json before compiling.
+python -m evercore genesis architect --prompt "One courier collects ink from one depot" --contract contract.json --out ink.json
+python -m evercore genesis verify-contract ink.json contract.json
+```
+
+The contract has `checks` (1–8) and `unsupported` (0–8 printable notes).
+Each check has `id, description, kind, actor, target, op, side, attribute,
+result_type, value`. Unused strings must be empty and unused numeric values
+zero. Kinds:
+
+- `initial_count`, `final_count`, `final_count_min`, `final_count_max`:
+  compare the named actor type's count to value.
+- `active_effect`: observe at least one event (emit) or real state-changing
+  action for a matching **single-effect** rule in every seed. Match actor,
+  target, operation, side, attribute, result_type and amount exactly.
+  Convert/spawn require result_type; add/set/transfer require attribute/amount.
+- `stock_total`: for an explicitly transferred attribute, check initial
+  and final aggregate totals both equal value. This is an endpoint check,
+  not a proof of intermediate conservation under other rules.
+- `final_type_stock`: check the final transfer-stock total for a specified
+  participating actor type.
+
+Example (manual input, not dependent on a model):
+
+```json
+{"checks":[{"id":"courier_count","description":"One courier begins","kind":"initial_count","actor":"courier","target":"","op":"","side":"","attribute":"","result_type":"","value":1}],"unsupported":[]}
+```
+
+The compiler attempts at most two complete drafts per reviewed contract, using
+one compact evidence-based repair. Each attempt runs 3 consecutive independent
+seeds for 5 days within the lab's existing aggregate budget; every seed must
+experience a genuine state change, and every declared check must pass. Replay
+mismatches fail closed; invalid drafts never become executable accepted packs.
+Failed attempts are reported without leaking model responses; the CLI does not
+write a pack on failure. Contract assertions are never changed to make a draft
+pass. A passed contract is evidence only for those assertions and sampled
+seeds, not proof of complete prompt fidelity; omitted/unsupported features need
+human review. An unsupported note is not an executable assertion. A local
+model may misinterpret descriptions, and model response time is independently
+bounded per call (up to 300 seconds for CLI); no model runs during simulation.
+
+### Isometric world view
+
+The Studio map defaults to an original procedural isometric (2.5D) canvas
+with shaded terrain, foliage, paths, character markers, crop plots and market
+canopies. Recognized entity types receive symbolic artwork; arbitrary types
+retain generic colored markers. Switch to Tactical grid for exact coordinates,
+or select an entity and focus/zoom for detail. Entity positions are sourced
+from the actual simulation, with tiny within-cell offsets to separate overlapping
+markers. Decorative terrain and paths do not affect movement, resources, or
+simulation rules. This is not a full 3D renderer, imported game artwork,
+navigation mesh, or graphical physics simulation. The entity inspector remains
+the equivalent accessible state view.
+
 ## Mechanics language (format 1)
 
 Root object: schema=1, name, width/height (2–64), capacity (1–1024), types,

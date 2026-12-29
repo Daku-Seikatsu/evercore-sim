@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add the development-preview World Architect: reviewable requirement extraction, three-seed executable contract evidence, one bounded repair, no fallback, and optional offline contract verification.
+- Add original procedural isometric Genesis Studio map, selectable tactical grid and entity focus; presentation only, no saved-world schema changes.
+
 - Add a read-only Genesis Simulation Testing Lab (CLI, Python and Studio): replay-check 2–8 seeds, track inactive/intermittent rules, state changes, all-entity population decline and transfer-stock pressure within the existing aggregate sandbox budget.
 
 - Fix Genesis trial activity counts when a busy day exceeds retained history; AI pack validation now measures every emitted event without expanding the causal journal.

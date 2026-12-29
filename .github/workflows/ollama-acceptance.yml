@@ -2,7 +2,7 @@ name: Actual Ollama acceptance
 on:
   workflow_dispatch:
   push:
-    branches: [development/objective-extension, development/genesis-v2, development/genesis-activity-accounting, development/genesis-testing-lab]
+    branches: [development/objective-extension, development/genesis-v2, development/genesis-activity-accounting, development/genesis-testing-lab, development/genesis-world-architect]
     paths:
       - '.github/workflows/ollama-acceptance.yml'
       - 'tools/ollama_acceptance.py'

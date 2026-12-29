@@ -5,6 +5,8 @@ from .genesis import GenesisWorld,validate,number,shape
 from .genesis_planner import plan,trial,balance
 from .genesis_store import GenesisStore
 from .genesis_lab import lab,validate_lab
+from .genesis_architect import architect, extract_contract, validate_contract, ARCHITECT_SEEDS
+from .prompt_world import validate_prompt
 from .studio import make_server
 from .storage import ConflictError
 
@@ -35,7 +37,7 @@ class GenesisStudio:
     def dispatch(self,req):
         if not isinstance(req,dict):raise ValueError("Invalid request")
         fields={"state":"op","generate":"op prompt backend model seed","trial":"op pack seed days",
-                "balance":"op pack rule type target seed days","lab":"op pack seed seeds days","create":"op pack seed","step":"op revision days",
+                "requirements":"op prompt model seed","architect":"op prompt contract model seed","balance":"op pack rule type target seed days","lab":"op pack seed seeds days","create":"op pack seed","step":"op revision days",
                 "run":"op revision enabled","validate":"op pack"}
         op=req.get("op")
         if not isinstance(op,str) or op not in fields:raise ValueError("Unknown operation")
@@ -43,13 +45,21 @@ class GenesisStudio:
         with self.lock:
             if op=="state":return self.state()
             if op=="validate":return {"pack":validate(req["pack"])}
-            if op in ("generate","trial","balance","lab"):
+            if op in ("generate","trial","balance","lab","requirements","architect"):
                 if self.job and self.job["status"]=="pending":raise ValueError("A calculation is already running")
-                if op=="generate" and self.world:raise ValueError("World already exists")
+                if op in ("generate","requirements","architect") and self.world:raise ValueError("World already exists")
                 seed=number(req["seed"],0,2**63-1,"seed")
                 if op=="generate":
                     prompt,backend,model=req["prompt"],req["backend"],req["model"]
                     work=lambda:plan(prompt,backend,model,seed,timeout=120)
+                elif op in ("requirements","architect"):
+                    prompt=validate_prompt(req["prompt"]);model=req["model"]
+                    number(seed,0,2**63-ARCHITECT_SEEDS,"first seed")
+                    if op=="requirements":
+                        work=lambda:extract_contract(prompt,model,seed,timeout=120)
+                    else:
+                        contract=validate_contract(req["contract"])
+                        work=lambda:architect(prompt,contract,model,seed,timeout=120)
                 else:
                     days=number(req["days"],1,20,"calculation days")
                     if op=="lab":

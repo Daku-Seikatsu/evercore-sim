@@ -4,6 +4,8 @@ import json
 from pathlib import Path
 import tempfile
 import threading
+from unittest.mock import patch
+from evercore.genesis_planner import apocalypse
 from evercore.genesis_studio import GenesisStudio
 from evercore.studio import make_server
 
@@ -52,12 +54,38 @@ def main():
                     scan("Genesis lab mobile")
                     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth+2")
                     page.set_viewport_size({"width":1200,"height":900})
+                    # Browser interaction uses synthetic model responses; real Ollama
+                    # extraction and compilation are a separate acceptance gate.
+                    contract={"checks":[{"id":"survivors","description":"Initial 60 survivors","kind":"initial_count","actor":"survivor","target":"","op":"","side":"","attribute":"","result_type":"","value":60}],"unsupported":[]}
+                    with patch("evercore.genesis_architect.OllamaPlanner._chat",side_effect=[contract,apocalypse()]) as model:
+                        page.get_by_role("button",name="Extract requirements").click()
+                        expect(page.locator("#contract")).to_have_value(json.dumps(contract,indent=2),timeout=15000)
+                        page.get_by_role("button",name="Compile and verify").click()
+                        expect(page.locator("#architect-status")).to_contain_text("Sampled contract passed",timeout=30000)
+                        assert model.call_count==2
+                    page.get_by_text("Verification evidence",exact=True).click()
+                    expect(page.locator("#architect-report")).to_contain_text('"exact_replay": true')
+                    scan("Genesis architect desktop")
+                    page.set_viewport_size({"width":390,"height":844})
+                    scan("Genesis architect mobile")
+                    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth+2")
+                    page.set_viewport_size({"width":1200,"height":900})
                     page.get_by_role("button",name="Create world").click()
                     expect(page.locator("#title")).to_have_text("The Last Dawn")
                     page.get_by_role("button",name="+1 day").click()
                     expect(page.locator("#day")).to_contain_text("Day 1")
                     page.locator("#entities button").first.click()
                     expect(page.locator("#detail")).to_contain_text('"attrs"')
+                    expect(page.locator("#map-view")).to_have_value("iso")
+                    iso_pixels=page.locator("#map").evaluate("(c) => c.toDataURL()")
+                    assert len(iso_pixels)>5000
+                    page.locator("#map-view").select_option("grid")
+                    expect(page.locator("#map-zoom")).to_be_disabled()
+                    assert page.locator("#map").evaluate("(c) => c.toDataURL()")!=iso_pixels
+                    page.locator("#map-view").select_option("iso")
+                    page.get_by_role("button",name="Focus selected entity").click()
+                    expect(page.locator("#map-zoom")).to_have_value("3")
+                    page.locator("#map-zoom").select_option("1")
                     page.locator("#rules").focus()
                     expect(page.locator("#rules")).to_be_focused()
                     scan("Genesis dashboard desktop")
