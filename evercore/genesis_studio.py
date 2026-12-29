@@ -2,11 +2,12 @@
 import threading
 import webbrowser
 from .genesis import GenesisWorld,validate,number,shape
-from .genesis_planner import plan,trial,balance
+from .genesis_planner import plan,trial,balance,GenesisPlanError
+from .genesis_native import NativePromptError
 from .genesis_store import GenesisStore
 from .genesis_lab import lab,validate_lab
 from .genesis_architect import architect, extract_contract, validate_contract, ARCHITECT_SEEDS
-from .prompt_world import validate_prompt
+from .prompt_world import validate_prompt,PromptWorldError
 from .studio import make_server
 from .storage import ConflictError
 
@@ -51,7 +52,7 @@ class GenesisStudio:
                 seed=number(req["seed"],0,2**63-1,"seed")
                 if op=="generate":
                     prompt,backend,model=req["prompt"],req["backend"],req["model"]
-                    work=lambda:plan(prompt,backend,model,seed,timeout=120)
+                    work=lambda:plan(prompt,backend,model,seed,timeout=300)
                 elif op in ("requirements","architect"):
                     prompt=validate_prompt(req["prompt"]);model=req["model"]
                     number(seed,0,2**63-ARCHITECT_SEEDS,"first seed")
@@ -71,6 +72,12 @@ class GenesisStudio:
                 self.job={"status":"pending","op":op}
                 def worker():
                     try:result={"status":"ready","op":op,"result":work()}
+                    except NativePromptError as exc:
+                        result={"status":"error","op":op,"error":str(exc)}
+                    except GenesisPlanError as exc:
+                        result={"status":"error","op":op,"error":exc.public_message}
+                    except PromptWorldError:
+                        result={"status":"error","op":op,"error":"Local model or description unavailable/invalid. Check the model or choose Built-in guided."}
                     except Exception:result={"status":"error","op":op,"error":"Calculation failed; check pack, local model or workload."}
                     with self.lock:self.job=result
                 threading.Thread(target=worker,daemon=True).start();return self.state()

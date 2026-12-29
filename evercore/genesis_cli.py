@@ -28,7 +28,7 @@ def main(argv=None):
     p=argparse.ArgumentParser(prog="evercore genesis")
     sub=p.add_subparsers(dest="command",required=True)
     q=sub.add_parser("library");q.add_argument("name",choices=("apocalypse","farming"),nargs="?");q.add_argument("--out")
-    q=sub.add_parser("plan");q.add_argument("--prompt",required=True);q.add_argument("--backend",choices=("offline","ollama","auto"),default="ollama");q.add_argument("--model",default="qwen3:4b");q.add_argument("--seed",type=int,default=42);q.add_argument("--port",type=int,default=11434);q.add_argument("--timeout",type=int,default=120);q.add_argument("--out",required=True)
+    q=sub.add_parser("plan");q.add_argument("--prompt",required=True);q.add_argument("--backend",choices=("native","offline","ollama","auto"),default="native");q.add_argument("--model",default="qwen3:4b");q.add_argument("--seed",type=int,default=42);q.add_argument("--port",type=int,default=11434);q.add_argument("--timeout",type=int,default=120);q.add_argument("--out",required=True)
     for name in ("requirements","architect"):
         q=sub.add_parser(name);q.add_argument("--prompt",required=True);q.add_argument("--model",default="qwen3:4b");q.add_argument("--seed",type=int,default=42);q.add_argument("--port",type=int,default=11434);q.add_argument("--timeout",type=int,default=120)
         if name=="architect":q.add_argument("--contract",required=True);q.add_argument("--out",required=True)

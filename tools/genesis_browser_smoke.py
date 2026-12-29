@@ -1,6 +1,7 @@
 """Live Chromium acceptance for Genesis generation, editor, and persistence."""
 import argparse
 import json
+import re
 from pathlib import Path
 import tempfile
 import threading
@@ -31,8 +32,21 @@ def main():
                         assert report["passes"],"Empty axe result"
                         violations.extend(report["violations"])
                     scan("Genesis creator desktop")
+                    expect(page.locator("#backend")).to_have_value("native")
+                    expect(page.locator("#model")).not_to_be_visible()
+                    # A default built-in generation must not call Ollama.
+                    with patch("evercore.genesis_planner.OllamaPlanner",side_effect=AssertionError("Unexpected model")):
+                        page.get_by_role("button",name="Generate mechanics").click()
+                        expect(page.locator("#pack")).not_to_have_value("",timeout=15000)
+                        expect(page.locator("#prompt")).to_have_value(re.compile(r"World: World War VI"))
+                        expect(page.locator("#result")).to_contain_text('"backend": "native"')
+                    page.locator("#prompt").fill("Create an arbitrary unsupported universe")
                     page.get_by_role("button",name="Generate mechanics").click()
-                    expect(page.locator("#pack")).not_to_have_value("",timeout=15000)
+                    expect(page.locator("#result")).to_contain_text("Line 1:",timeout=15000)
+                    # Failed generation cannot erase previously validated mechanics.
+                    expect(page.locator("#pack")).not_to_have_value("")
+                    page.get_by_role("button",name="Use selected starter").click()
+                    expect(page.locator("#prompt")).to_have_value("World War VI")
                     page.get_by_role("button",name="Open visual editor").click()
                     expect(page.locator("#editor")).to_contain_text("Entity types")
                     page.get_by_text("Entity types",exact=True).click()
@@ -68,6 +82,7 @@ def main():
                     # extraction and compilation are a separate acceptance gate.
                     contract={"checks":[{"id":"survivors","description":"Initial 60 survivors","kind":"initial_count","actor":"survivor","target":"","op":"","side":"","attribute":"","result_type":"","value":60}],"unsupported":[]}
                     compact={"checks":[{"id":"survivors","description":"Initial 60 survivors","kind":"initial_count","actor":"survivor","value":60}],"unsupported":[]}
+                    page.locator("#backend").select_option("ollama")
                     with patch("evercore.genesis_architect.OllamaPlanner._chat",side_effect=[compact,apocalypse()]) as model:
                         page.get_by_role("button",name="Extract requirements").click()
                         expect(page.locator("#contract")).to_have_value(json.dumps(contract,indent=2),timeout=15000)

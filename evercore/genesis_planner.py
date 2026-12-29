@@ -1,9 +1,10 @@
-"""Compile fictional prompts into Genesis mechanics packs using local Ollama."""
+"""Compile fictional prompts into bounded Genesis mechanics packs."""
 import json
 import re
 from collections import Counter
 from .genesis import validate, GenesisWorld, OPS, CMP, number, MAX_WORK, interaction_work
 from .genesis_space import CrowdingTracker, crowding_alerts
+from .genesis_native import compile_native, NativePromptError
 from .prompt_world import OllamaPlanner, validate_prompt, _object, _int
 
 def attr(id,default=0,min=0,max=100):
@@ -120,11 +121,17 @@ def farming():
                 rule("market_export","Stall sells surplus grain outside the village","market",
                      [effect("add","grain",-3)],conditions=[condition("grain",60)],priority=20)]}
 
+class GenesisPlanError(ValueError):
+    """A fixed Studio diagnostic; CLI retains bounded validation detail."""
+    def __init__(self, message, public_message=None):
+        super().__init__(message)
+        self.public_message=public_message or message
+
 def offline(prompt):
     prompt=validate_prompt(prompt).lower()
     if re.search(r"\b(zombies?|undead|apocalypse|infected)\b",prompt):return validate(apocalypse())
     if re.search(r"\b(farm\w*|crops?|grain|harvest)\b",prompt):return validate(farming())
-    raise ValueError("Offline Genesis supports zombie and farming examples only; use local Ollama or author JSON")
+    raise GenesisPlanError("Offline Genesis supports zombie and farming examples only; choose Built-in guided or Local Ollama")
 
 def mechanics_schema():
     text={"type":"string","minLength":1,"maxLength":100}
@@ -150,8 +157,19 @@ _EXAMPLE=validate({"schema":1,"name":"Parcel depot","width":8,"height":8,"capaci
 SYSTEM += "\nSyntax example only (use the requested setting instead): "+json.dumps(_EXAMPLE,separators=(",",":"))
 
 def plan(prompt,backend="ollama",model="qwen3:4b",seed=42,port=11434,timeout=120):
-    prompt=validate_prompt(prompt)
     number(seed,0,2**63-1,"seed")
+    if backend=="native":
+        pack,source,starter=compile_native(prompt)
+        evidence=trial(pack,seed,5)
+        warning="Built-in guided compiler (no AI or network); "+("named starter expanded into editable instructions" if starter else "all guided instructions compiled")
+        if not evidence["state_changes"]:
+            warning+="; no state changes in five-day trial: review intervals and conditions"
+        if evidence["crowding_alerts"]:
+            warning+="; sustained crowding detected: "+", ".join(x["type"] for x in evidence["crowding_alerts"])
+        return {"backend":"native","warning":warning,"pack":pack,"source":source,
+                "trial":{"days":5,"exact_replay":evidence["exact_replay"],"state_changes":evidence["state_changes"],
+                         "crowding_alerts":evidence["crowding_alerts"]}}
+    prompt=validate_prompt(prompt)
     if backend=="offline":
         return {"backend":"offline","warning":"Limited preset; prompt details are not interpreted","pack":offline(prompt)}
     if backend not in ("ollama","auto"):raise ValueError("Unknown Genesis planner")
@@ -179,7 +197,8 @@ def plan(prompt,backend="ollama",model="qwen3:4b",seed=42,port=11434,timeout=120
         except (TypeError,RecursionError):
             feedback.append("Invalid or excessively nested pack")
     if backend=="auto":return {"backend":"offline","warning":"Local model failed validation; limited preset fallback","pack":offline(prompt)}
-    raise ValueError("Genesis model could not produce a valid active pack after two attempts: "+"; ".join(feedback))
+    raise GenesisPlanError("Genesis model could not produce a valid active pack after two attempts: "+"; ".join(feedback),
+                           "Local Ollama could not generate valid active mechanics. Check the local model, try a shorter prompt or use Built-in guided (no model).")
 
 def trial(pack,seed=42,days=20):
     from .genesis import number

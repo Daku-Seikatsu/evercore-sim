@@ -12,11 +12,12 @@ simulation substrate, not arbitrary executable game generation.
 python -m evercore genesis studio genesis.db
 ```
 
-Open the printed loopback link. Select Offline examples to try the zombie or
-farming pack without a model. Select Local Ollama to compile novel mechanics
-from a fictional description. Generate, inspect/modify the pack, run a trial,
-then create the world. The offline compiler is deliberately limited: it chooses
-one of two example packs and **does not interpret arbitrary prompt details**.
+Open the printed loopback link. The default Built-in guided planner works
+without any model: choose World War VI, Zombie outbreak, Farming village or
+Crystal workshop, or author custom guided rules. Select Legacy offline examples
+for the original zombie/farming presets, or Local Ollama for free-form fictional
+descriptions. Generate, inspect/modify the pack, run a trial, then create the
+world. Neither model-free mode interprets arbitrary natural-language prose.
 The model may produce invalid or irrelevant drafts; validation and a short
 simulation trial reject invalid or inert output, not every semantic error.
 AI is used before world creation, never inside a tick.
@@ -50,8 +51,8 @@ an edited pack; live migration of its schema is not supported.
 
 Use **Extract requirements** in the World Architect panel, inspect and edit
 the JSON contract (including unsupported features), then select **Compile and
-verify**. The architect is explicitly local Ollama only; offline examples
-remain accessible via the original Generate mechanics button. It never
+verify**. Select Local Ollama to reveal the architect; built-in and legacy offline
+planner modes do not require it. The architect is explicitly local Ollama only. It never
 silently substitutes a preset. The same workflow is available from the CLI:
 
 ```sh
@@ -104,6 +105,65 @@ seeds, not proof of complete prompt fidelity; omitted/unsupported features need
 human review. An unsupported note is not an executable assertion. A local
 model may misinterpret descriptions, and model response time is independently
 bounded per call (up to 300 seconds for CLI); no model runs during simulation.
+
+### Built-in guided compiler (no external model)
+
+Genesis Studio defaults to **Built-in guided**. This deterministic authoring
+mode is Python-only: no Ollama installation, downloaded weights, API key,
+network connection or additional dependency. Choose a starter, or enter
+an exact short name (`World War VI`, `Zombie outbreak`, `Farming village`,
+`Crystal workshop`). The named starter expands into editable guided text and
+validates and executes a five-day deterministic replay trial. It is a named
+starter, not AI interpretation of a longer free-form description.
+
+Any original entity type, attribute and supported effect can be authored with
+guided lines. For example, no model has to invent this charge-transfer world:
+
+```text
+World: Parcel exchange
+Map: 12x12
+Capacity: 12
+Type: courier | Courier | parcels=0[0..20]
+Type: depot | Depot | parcels=20[0..20]
+Place: 1 courier at 5,5
+Place: 1 depot at 5,5
+Rule: courier near depot within 0 | take 2 parcels | priority 80
+```
+
+Use one declaration per line. World, Map and Capacity are required once.
+Type uses a lowercase ID, optional label, and optional comma-separated
+`attribute=default[min..max]` definitions. Place uses a count and coordinates
+with optional `spread N`. Rules use `Rule: actor [near target within radius] |
+actions [| options]` with up to four semicolon-separated actions:
+
+- `take 2 stock` and `give 2 stock`: conserved transfer between actor and target.
+- `add health 5`, `add target health 5`, `set health 100`: integer effects.
+- `become refugee`, `become target infected`, `spawn request`: explicit type change/spawn.
+- `approach`, `wander`, `disperse`, `remove`, `emit`: built-in movement/lifecycle operations.
+
+Optional clauses use `| priority 80`, `| chance 500` (per thousand),
+`| every 2` (days), and `| when actor.stock < 10 and target.stock > 0`.
+Contact and other actions default to priority 70 and movement to 40; earlier
+rules at a shared priority are tried first. All packs retain the same engine
+validation, capacity, work and deterministic replay limits. Unknown lines fail
+with a line number rather than silently dropping a request or selecting an
+unrelated world. Native generation reports no state changes or sustained
+crowding in its trial; the Testing Lab can run longer and multiple seeds.
+Free-form natural language still requires optional local Ollama; the guided
+compiler is not an unrestricted language model. The prior local Ollama and
+legacy offline routes are retained. CLI plan now defaults to the built-in route;
+specify `--backend ollama` to use model generation.
+
+```sh
+python -m evercore genesis plan --backend native --prompt "World War VI" --out war.json
+python -m evercore genesis lab war.json --seeds 3 --days 20
+python -m evercore genesis create war.db war.json
+python -m evercore genesis studio war.db
+```
+
+Studio safely displays controlled compiler errors and allows up to five minutes
+per attempt for the optional model. Existing worlds and saved mechanics are
+unchanged.
 
 ### Isometric world view
 

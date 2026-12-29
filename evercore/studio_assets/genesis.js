@@ -291,7 +291,7 @@ function drawMap(w){
 function render(s){state=s;$("connection").textContent="Connected";$("author").hidden=!!s.world;$("dashboard").hidden=!s.world;
  if(s.job){const signature=JSON.stringify(s.job);
  if(signature!==lastJob){lastJob=signature;$("lab-summary").hidden=true;if(s.job.status==="pending")$("result").textContent="Working locally…";else if(s.job.status==="error"){if(["requirements","architect"].includes(s.job.op))$("architect-status").textContent=s.job.error;else $("result").textContent=s.job.error;}
- else {const r=s.job.result;if(["requirements","architect"].includes(s.job.op)){renderArchitect(s.job.op,r);$("result").textContent=""}else if(s.job.op==="lab"){renderLab(r);$("result").textContent="Multi-seed lab completed."}else {if(r.pack){$("pack").value=JSON.stringify(r.pack,null,2);$("editor").replaceChildren()}$("result").textContent=JSON.stringify(r.pack?{...r,pack:"Pack available above"}:r,null,2)}}}}
+ else {const r=s.job.result;if(["requirements","architect"].includes(s.job.op)){renderArchitect(s.job.op,r);$("result").textContent=""}else if(s.job.op==="lab"){renderLab(r);$("result").textContent="Multi-seed lab completed."}else {if(r.pack){$("pack").value=JSON.stringify(r.pack,null,2);$("editor").replaceChildren();if(r.backend==="native"&&typeof r.source==="string")$("prompt").value=r.source}$("result").textContent=JSON.stringify(r.pack?{...r,source:undefined,pack:"Pack available above"}:r,null,2)}}}}
  if(!s.world)return;const w=s.world;
  $("title").textContent=w.summary.name;$("day").textContent="Day "+w.summary.day+(s.running?" · Running":" · Paused");
  if(displayedRevision===s.revision)return;displayedRevision=s.revision;
@@ -339,6 +339,12 @@ function detail(){
 }
 function action(fn,clear=true){const work=queue.then(async()=>{try{if(clear)notice("");await fn()}catch(e){notice(e.message)}});queue=work;return work}
 function bind(id,fn){$(id).addEventListener("click",()=>action(fn))}
+function plannerControls(){
+ const backend=$("backend").value,native=backend==="native",ai=backend==="ollama"||backend==="auto";
+ $("native-tools").hidden=!native;$("model-field").hidden=!ai;$("model-note").hidden=!ai;$("model-architect").hidden=!ai;
+}
+$("backend").addEventListener("change",plannerControls);plannerControls();
+bind("load-starter",()=>{$("prompt").value=$("starter").value;});
 bind("generate",async()=>render(await api("generate",{prompt:$("prompt").value,backend:$("backend").value,model:$("model").value,seed:seed()})));
 bind("requirements",async()=>{$("architect-status").textContent="Extracting locally…";$("architect-details").hidden=true;render(await api("requirements",{prompt:$("prompt").value,model:$("model").value,seed:seed()}))});
 bind("architect",async()=>{const contract=JSON.parse($("contract").value);$("architect-status").textContent="Compiling and verifying locally…";$("architect-details").hidden=true;render(await api("architect",{prompt:$("prompt").value,contract,model:$("model").value,seed:seed()}))});

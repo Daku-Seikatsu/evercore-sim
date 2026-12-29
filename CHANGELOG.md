@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a default, dependency-free built-in guided prompt compiler with editable named starters (including World War VI), arbitrary declared types and supported effects, bounded execution trial, explicit errors and no model calls. Retain optional Ollama, legacy presets and existing saves.
+
 - Clarify contact conversion ordering and participant semantics in model authoring; include bounded executable evidence in the real-model acceptance log without removing assertions.
 - Render distinct procedural character and object silhouettes based on current type, label and movement; add visual-only session overrides for unusual generated types.
 
