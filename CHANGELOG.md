@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Animate Genesis isometric entities between observed simulation positions with bounded, role-specific walking/shambling/robot/animal poses, direction, smooth retargeting, and reduced-motion controls. Cache terrain drawing; keep tactical and saved coordinates authoritative.
+
 - Replace the fixed grass-and-crossroads illustration with seed-stable, scenario-specific procedural scenery and layouts, automatic or manually selected map themes, and visual-only geography. Existing world mechanics and saves remain unchanged.
 
 - Add a default, dependency-free built-in guided prompt compiler with editable named starters (including World War VI), arbitrary declared types and supported effects, bounded execution trial, explicit errors and no model calls. Retain optional Ollama, legacy presets and existing saves.

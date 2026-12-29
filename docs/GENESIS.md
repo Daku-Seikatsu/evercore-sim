@@ -179,8 +179,8 @@ across reloads and simulation ticks; changing the seed or scenario changes
 the layout. Trail worlds visually connect initial stationary landmark groups,
 while urban worlds use seeded block patterns. The Map theme selector allows
 manual visual overrides for unusual settings (browser session only). Real
-entities remain at their actual locations; decorative scenery is suppressed
-on currently occupied tiles for legibility. None of these visuals add
+entities are drawn from the simulation’s observed positions; decorative scenery is suppressed
+on current and displayed occupied tiles for legibility. None of these visuals add
 collision, movement costs, cover or resource sources to the engine. Survivors have rugged clothes and packs; fictional zombies
 use an undead stance and palette, infected civilians wear visible markings,
 and horde leaders have distinct silhouettes. Farmers, merchants, guards,
@@ -194,8 +194,22 @@ object appearance** in the inspector, choose its type and an appearance, or
 select Automatic to reset. Overrides are browser-session-only, never saved as
 mechanics or sent to the server. Switch to Tactical grid for exact coordinates,
 or select an entity and focus/zoom for detail. Entity positions are sourced
-from the actual simulation, with tiny within-cell offsets to separate overlapping
-markers. Decorative terrain and paths do not affect movement, resources, or
+from the actual simulation, with tiny stable within-cell offsets to separate overlapping
+markers. **Character motion** defaults to Smooth motion unless the browser
+requests reduced motion. Existing entities tween from their last displayed
+position to the latest observed tile over at most 760 ms, with directional
+walking, undead shambles, robot strides, animal gaits and moving vehicles.
+No movement is invented for stationary entities. If an observation arrives
+mid-transition, the new transition begins from the displayed position; new
+and removed IDs appear/disappear at the next observation, and converted IDs
+use the current type immediately. Counts and the inspector always reflect
+the actual latest snapshot, including when a crowd is still arriving.
+The tactical grid and Instant positions mode show exact tiles without a
+transition; the current animation can finish after pausing or stepping.
+Animation stops when settled or the tab is hidden, and terrain drawing is
+cached. Intermediate positions are visual estimates, not recorded routes,
+physics, or additional decisions; skipped simulation days are not replayed
+as movement history. Decorative terrain and paths do not affect movement, resources, or
 simulation rules. This is not a full 3D renderer, imported game artwork,
 navigation mesh, or graphical physics simulation. The entity inspector remains
 the equivalent accessible state view.

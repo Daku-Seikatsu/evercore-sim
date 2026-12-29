@@ -98,8 +98,50 @@ def main():
                     page.set_viewport_size({"width":1200,"height":900})
                     page.get_by_role("button",name="Create world").click()
                     expect(page.locator("#title")).to_have_text("The Last Dawn")
+                    expect(page.locator("#map-motion")).to_have_value("smooth")
+                    # Record frames from the real animation scheduler on a real
+                    # engine step, not just a synthetic interpolation function.
+                    page.evaluate("""() => {
+                      window.motionFrames=[];const paint=paintMap;
+                      paintMap=(w,now)=>{
+                        paint(w,now);
+                        const id=mapMotion.keys().next().value,e=w.entities.find(e=>e.id===id);
+                        if(w.summary.day===1&&e){
+                          const p=motionSample(e,mapMotion,now);
+                          window.motionFrames.push({x:p.x,y:p.y,progress:p.progress,endX:e.x,endY:e.y});
+                        }
+                      };
+                    }""")
                     page.get_by_role("button",name="+1 day").click()
                     expect(page.locator("#day")).to_contain_text("Day 1")
+                    page.wait_for_function("!mapFrame && window.motionFrames.some(f=>f.progress===1)",timeout=10000)
+                    frames=page.evaluate("window.motionFrames")
+                    assert len({(f["x"],f["y"]) for f in frames})>=3,frames
+                    assert any(0<f["progress"]<1 and (f["x"],f["y"])!=(f["endX"],f["endY"]) for f in frames),frames
+                    assert (frames[-1]["x"],frames[-1]["y"])==(frames[-1]["endX"],frames[-1]["endY"]),frames
+                    # Animation is a bounded observation-to-observation tween.
+                    # Retargeting while moving is continuous; new/removed IDs
+                    # never acquire fictional paths or resurrected sprites.
+                    motion=page.evaluate("""() => {
+                      const a={map_seed:"42",summary:{day:1},entities:[{id:1,type:"civilian",x:1,y:1},{id:2,type:"robot",x:3,y:3}]};
+                      const b={...a,summary:{day:2},entities:[{id:1,type:"zombie",x:3,y:1},{id:3,type:"animal",x:5,y:5}]};
+                      const c={...b,summary:{day:3},entities:[{id:1,type:"zombie",x:4,y:4},{id:3,type:"animal",x:5,y:5}]};
+                      const pristine=JSON.stringify([a,b,c]),m=nextMotion(a,b,new Map(),100);
+                      const first=motionSample(b.entities[0],m,100),mid=motionSample(b.entities[0],m,100+MOTION_MS/2),end=motionSample(b.entities[0],m,100+MOTION_MS);
+                      const at=100+MOTION_MS/3,old=motionSample(b.entities[0],m,at),retarget=nextMotion(b,c,m,at),next=motionSample(c.entities[0],retarget,at);
+                      const same=nextMotion(b,{...b,summary:{day:3}},m,at);
+                      const spawn=motionSample(b.entities[1],m,100);
+                      const reduced=nextMotion(a,b,m,100,false),rollback=nextMotion(b,a,m,100),reseed=nextMotion(a,{...b,map_seed:"43"},m,100);
+                      return {first,mid,end,continuous:old.x===next.x&&old.y===next.y,
+                        carried:same.get(1)===m.get(1),spawn,pruned:m.size===1&&!m.has(2)&&!m.has(3),
+                        reduced:reduced.size===0,rollback:rollback.size===0,reseed:reseed.size===0,
+                        untouched:JSON.stringify([a,b,c])===pristine};
+                    }""")
+                    assert (motion["first"]["x"],motion["first"]["y"])==(1,1),motion
+                    assert (motion["mid"]["x"],motion["mid"]["y"])==(2,1),motion
+                    assert (motion["end"]["x"],motion["end"]["y"],motion["end"]["moving"])==(3,1,False),motion
+                    assert (motion["spawn"]["x"],motion["spawn"]["y"],motion["spawn"]["moving"])==(5,5,False),motion
+                    assert all(motion[k] for k in ("continuous","carried","pruned","reduced","rollback","reseed","untouched")),motion
                     page.locator("#entities button").first.click()
                     expect(page.locator("#detail")).to_contain_text('"attrs"')
                     expect(page.locator("#entity-activity")).to_be_visible()
@@ -111,10 +153,18 @@ def main():
                         const resolved=samples.map(([id,label,mobile,expected])=>[appearanceFor({id,label},mobile),expected]);
                         const c=document.createElement("canvas");c.width=96;c.height=96;const ctx=c.getContext("2d");
                         const pictures=[...characterRoles].map(role=>{ctx.clearRect(0,0,96,96);drawCharacter(ctx,48,82,36,{id:7},role,"#91e3a2");return c.toDataURL()});
-                        return {resolved,distinct:new Set(pictures).size,total:pictures.length};
+                        const pose={moving:true,facing:1,distance:2,progress:.23};
+                        const animated=[...characterRoles].map((role,i)=>{ctx.clearRect(0,0,96,96);drawCharacter(ctx,48,82,36,{id:7},role,"#91e3a2",pose);return c.toDataURL()!==pictures[i]});
+                        ctx.clearRect(0,0,96,96);drawAnimal(ctx,48,82,36,{id:7},"#91e3a2");const animal= c.toDataURL();
+                        ctx.clearRect(0,0,96,96);drawAnimal(ctx,48,82,36,{id:7},"#91e3a2",pose);
+                        const animalAnimated=animal!==c.toDataURL();
+                        ctx.clearRect(0,0,96,96);drawDistantCharacter(ctx,48,82,7,{id:7},"survivor","#91e3a2",null);const distant=c.toDataURL();
+                        ctx.clearRect(0,0,96,96);drawDistantCharacter(ctx,48,82,7,{id:7},"survivor","#91e3a2",pose);
+                        return {resolved,distinct:new Set(pictures).size,total:pictures.length,animated,animal:animalAnimated,distant:distant!==c.toDataURL(),gaits:gaitPose("zombie",pose).stride!==gaitPose("civilian",pose).stride};
                     }""")
                     assert all(actual==expected for actual,expected in art["resolved"]),art
                     assert art["distinct"]==art["total"],art
+                    assert all(art["animated"]) and art["animal"] and art["distant"] and art["gaits"],art
                     page.get_by_text("Character and object appearance",exact=True).click()
                     page.locator("#appearance-type").select_option("survivor")
                     expect(page.locator("#appearance-resolved")).to_contain_text("Survivor")
@@ -154,6 +204,8 @@ def main():
                     assert len(iso_pixels)>5000
                     page.locator("#map-view").select_option("grid")
                     expect(page.locator("#map-zoom")).to_be_disabled()
+                    expect(page.locator("#map-motion")).to_be_disabled()
+                    assert not page.evaluate("mapFrame"),"Tactical grid must not animate"
                     assert page.locator("#map").evaluate("(c) => c.toDataURL()")!=iso_pixels
                     page.locator("#map-view").select_option("iso")
                     page.get_by_role("button",name="Focus selected entity").click()
@@ -165,8 +217,17 @@ def main():
                     page.set_viewport_size({"width":390,"height":844})
                     scan("Genesis dashboard mobile")
                     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth+2")
+                    page.emulate_media(reduced_motion="reduce")
+                    expect(page.locator("#map-motion")).to_have_value("instant")
+                    assert not page.evaluate("mapFrame || mapMotion.size")
+                    exact_state=page.evaluate("JSON.stringify(state.world)")
+                    page.locator("#map-motion").select_option("smooth")
+                    expect(page.locator("#map-motion")).to_have_value("smooth")
+                    assert page.evaluate("JSON.stringify(state.world)")==exact_state
                     page.reload()
                     expect(page.locator("#day")).to_contain_text("Day 1")
+                    expect(page.locator("#map-motion")).to_have_value("instant")
+                    assert not page.evaluate("mapFrame || mapMotion.size")
                     assert not errors,errors
                     browser.close()
             finally:server.shutdown();thread.join()

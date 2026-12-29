@@ -48,6 +48,45 @@ function renderArchitect(op,r){
 }
 // Original, procedural 2.5D art. All scenery is a presentation layer only.
 let mapFocus=null;
+// Animation is browser-only. Never fabricate a movement rule, persist a
+// fractional coordinate, or replay an unseen sequence of engine actions.
+const MOTION_MS=760, FRAME_MS=1000/30;
+let mapMotion=new Map(),mapFrame=0,lastMapFrame=-Infinity;
+function motionSample(e,motions,now){
+ const m=motions.get(e.id);
+ if(!m)return {x:e.x,y:e.y,progress:1,moving:false,facing:1,distance:0};
+ const progress=Math.max(0,Math.min(1,(now-m.start)/MOTION_MS));
+ // Smoothstep stops cleanly before the next observed simulation day.
+ const t=progress*progress*(3-2*progress);
+ return {x:progress===1?e.x:m.x+(e.x-m.x)*t,y:progress===1?e.y:m.y+(e.y-m.y)*t,
+  progress,moving:progress<1,facing:m.facing,distance:m.distance};
+}
+function nextMotion(previous,current,motions,now,enabled=true){
+ const result=new Map();
+ if(!enabled||!previous||current.summary.day<=previous.summary.day||String(current.map_seed)!==String(previous.map_seed))return result;
+ const old=new Map(previous.entities.map(e=>[e.id,e]));
+ for(const e of current.entities){
+  const prior=old.get(e.id);if(!prior)continue; // New entities appear at their actual spawn cell.
+  const sampled=motionSample(prior,motions,now),existing=motions.get(e.id);
+  if(prior.x===e.x&&prior.y===e.y){if(existing)result.set(e.id,existing);continue}
+  const dx=e.x-sampled.x,dy=e.y-sampled.y,distance=Math.hypot(dx,dy);
+  if(distance<1e-6)continue;
+  result.set(e.id,{x:sampled.x,y:sampled.y,start:now,distance,facing:Math.abs(dx-dy)>.001?(dx>dy?1:-1):sampled.facing});
+ }
+ return result;
+}
+function gaitPose(role,pose){
+ const facing=pose?.facing??1;
+ if(!pose?.moving)return {facing,stride:0,liftA:0,liftB:0,bob:0,arm:0};
+ const undead=role==="zombie"||role==="horde",infected=role==="infected",robot=role==="robot",animal=role==="animal";
+ const cadence=undead?.7:infected?.85:animal?1.7:robot?1:1.35;
+ const phase=pose.progress*Math.PI*2*Math.min(7,Math.max(1,pose.distance*cadence));
+ const envelope=Math.min(1,pose.progress*8,(1-pose.progress)*8),wave=Math.sin(phase)*envelope;
+ return {facing,stride:wave*(undead?.14:infected?.17:animal?.23:.22),
+  liftA:Math.max(0,wave)*(undead?.07:.13),liftB:Math.max(0,-wave)*(undead?.045:.13),
+  bob:-Math.abs(wave)*(robot?.025:undead?.035:.075),arm:wave*(undead?.04:.16)};
+}
+
 function visualHash(x,y,salt=0){return Math.imul(x+73,73856093)^Math.imul(y+97,19349663)^Math.imul(salt+19,83492791)}
 function poly(ctx,points,fill,stroke){ctx.beginPath();points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=.7;ctx.stroke()}}
 function ellipse(ctx,x,y,rx,ry,color){ctx.beginPath();ctx.ellipse(x,y,Math.max(.1,rx),Math.max(.1,ry),0,0,Math.PI*2);ctx.fillStyle=color;ctx.fill()}
@@ -101,7 +140,7 @@ function strokeLine(ctx,points,color,width){
  ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=Math.max(.7,width);ctx.lineCap="round";ctx.lineJoin="round";
  points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.stroke();
 }
-function drawCharacter(ctx,sx,sy,s,e,role,color){
+function drawCharacter(ctx,sx,sy,s,e,role,color,pose=null){
  // Oversized readable silhouettes anchored at the real entity cell.
  const shade=(visualHash(e.id,2)>>>0)%3,skin=["#e6bd92","#bd865d","#8e6048"][shade],hair=["#493628","#734a37","#302c30"][shade];
  let face=skin,shirt=color,pants="#46514c",boots="#473b32";
@@ -116,29 +155,29 @@ function drawCharacter(ctx,sx,sy,s,e,role,color){
  if(role==="worker"){shirt="#577c8b";pants="#535c59"}
  if(role==="mage"){shirt=["#785aa0","#437d91","#ad7850"][shade];pants="#473f59"}
  if(role==="mobile"){face="#c3cad1";shirt=color;pants="#3b4b55"}
- const h=horde?1.20:1, x=(v)=>sx+v*s*h,y=(v)=>sy+v*s*h;
+ const g=gaitPose(role,pose),h=horde?1.20:1, x=(v)=>sx+v*s*h*g.facing,y=(v)=>sy+(v+(v<-.28?g.bob:0))*s*h;
  const line=(pts,c,w)=>strokeLine(ctx,pts.map(([a,b])=>[x(a),y(b)]),c,w*s*h);
  const oval=(a,b,rx,ry,c)=>ellipse(ctx,x(a),y(b),rx*s*h,ry*s*h,c);
  const shape=(pts,c,edge)=>poly(ctx,pts.map(([a,b])=>[x(a),y(b)]),c,edge);
  if(role==="robot"){
-  line([[-.22,-.05],[-.24,-.42]],"#34474d",.19);line([[.22,-.05],[.24,-.42]],"#34474d",.19);
-  oval(-.22,-.025,.17,.07,"#23383d");oval(.22,-.025,.17,.07,"#23383d");
+  line([[-.24,-.42],[-.22+g.stride,-.05-g.liftA]],"#34474d",.19);line([[.24,-.42],[.22-g.stride,-.05-g.liftB]],"#34474d",.19);
+  oval(-.22+g.stride,-.025-g.liftA,.17,.07,"#23383d");oval(.22-g.stride,-.025-g.liftB,.17,.07,"#23383d");
   shape([[-.36,-.93],[.36,-.93],[.30,-.35],[-.30,-.35]],"#758994","#263b43");
   shape([[-.25,-.82],[.25,-.82],[.25,-.5],[-.25,-.5]],"#374d58");oval(0,-.65,.08,.095,color);
-  line([[-.37,-.85],[-.49,-.48]],"#819ca3",.12);line([[.37,-.85],[.49,-.48]],"#819ca3",.12);
+  line([[-.37,-.85],[-.49-g.arm,-.48]],"#819ca3",.12);line([[.37,-.85],[.49+g.arm,-.48]],"#819ca3",.12);
   shape([[-.31,-1.42],[.31,-1.42],[.35,-1.04],[-.35,-1.04]],"#a5b8bf","#2e4650");
   shape([[-.23,-1.31],[.23,-1.31],[.23,-1.14],[-.23,-1.14]],"#243b45");
   oval(-.11,-1.22,.065,.045,"#7ff4fc");oval(.11,-1.22,.065,.045,"#7ff4fc");
   line([[.05,-1.42],[.12,-1.61]],"#607980",.055);oval(.12,-1.61,.055,.055,"#7ff4fc");return
  }
  // Legs and boots: undead limp rather than standing like healthy civilians.
- line([[-.15,-.33],[-.21,-.035]],pants,.18);
- line([[.16,-.33],[zombie?.29:.18,-.045]],pants,.18);
- oval(-.20,-.018,.14,.07,boots);oval(zombie?.30:.19,-.018,.14,.07,boots);
+ line([[-.15,-.33],[-.21+g.stride,-.035-g.liftA]],pants,.18);
+ line([[.16,-.33],[(zombie?.29:.18)-g.stride,-.045-g.liftB]],pants,.18);
+ oval(-.20+g.stride,-.018-g.liftA,.14,.07,boots);oval((zombie?.30:.19)-g.stride,-.018-g.liftB,.14,.07,boots);
  if(role==="survivor"){shape([[-.39,-.91],[-.05,-1.02],[.05,-.43],[-.39,-.42]],"#806d49","#3e473c");line([[-.26,-.81],[-.27,-.47]],"#b2a075",.06)}
  // Arms: visibly extended for zombies, neutral or carrying for people.
- if(zombie){line([[-.30,-.88],[-.48,-.74],[-.61,-.72]],face,.14);line([[.30,-.86],[.50,-.76],[.68,-.79]],face,.14);oval(-.63,-.71,.075,.065,face);oval(.69,-.79,.075,.065,face)}
- else{line([[-.28,-.9],[-.37,-.61],[-.28,-.48]],face,.125);line([[.29,-.9],[.38,-.65],[.33,-.48]],face,.125)}
+ if(zombie){line([[-.30,-.88],[-.48,-.74],[-.61,-.72-g.arm]],face,.14);line([[.30,-.86],[.50,-.76],[.68,-.79+g.arm]],face,.14);oval(-.63,-.71-g.arm,.075,.065,face);oval(.69,-.79+g.arm,.075,.065,face)}
+ else{line([[-.28,-.9],[-.37-g.arm*.5,-.61],[-.28-g.arm,-.48]],face,.125);line([[.29,-.9],[.38+g.arm*.5,-.65],[.33+g.arm,-.48]],face,.125)}
  const hem=zombie?[[.32,-.34],[.14,-.43],[.02,-.31],[-.16,-.42],[-.34,-.34]]:[[.30,-.34],[-.30,-.34]];
  shape([[-.29,-.96],[.28,-.96],...hem],shirt,"#32443b");
  shape([[.13,-.94],[.28,-.96],[.30,-.34],[.16,-.38]],"#1a2b2b35");
@@ -161,13 +200,32 @@ function drawCharacter(ctx,sx,sy,s,e,role,color){
   if(role==="mobile"){shape([[-.12,-.83],[.12,-.83],[0,-.60]],"#d9e1df")}
  }
 }
-function drawAnimal(ctx,x,y,s,e,color){
- const fur=["#9e7954","#bba37a","#69776e"][(visualHash(e.id,4)>>>0)%3];
- for(const dx of [-.33,-.06,.22,.42])strokeLine(ctx,[[x+dx*s,y-s*.43],[x+dx*s,y]],"#594e42",s*.10);
- ellipse(ctx,x,y-s*.50,s*.48,s*.27,fur);ellipse(ctx,x+s*.43,y-s*.73,s*.23,s*.24,fur);
- poly(ctx,[[x+s*.29,y-s*.87],[x+s*.34,y-s*1.12],[x+s*.47,y-s*.87]],fur,"#594e42");
- ellipse(ctx,x+s*.52,y-s*.75,s*.035,s*.035,"#332d27");strokeLine(ctx,[[x-s*.40,y-s*.62],[x-s*.66,y-s*.78]],fur,s*.11);
- ellipse(ctx,x+s*.04,y-s*.53,s*.14,s*.11,color);
+// At a distant zoom, retain a readable animated silhouette without tracing
+// facial/accessory details smaller than a pixel on large bounded worlds.
+function drawDistantCharacter(ctx,x,y,s,e,role,color,pose){
+ const g=gaitPose(role,pose),undead=role==="zombie"||role==="horde",robot=role==="robot",h=role==="horde"?1.2:1;
+ s*=h;const xx=v=>x+v*s*g.facing,yy=v=>y+v*s;
+ const skins=["#e6bd92","#bd865d","#8e6048"],skin=undead?"#9cb48b":robot?"#a5b8bf":role==="infected"?"#c2bc91":skins[(visualHash(e.id,2)>>>0)%3];
+ const shirts={zombie:"#65785e",horde:"#433d54",infected:"#bd9259",survivor:"#43776d",guard:"#6a7585",medic:"#e7e6d8",farmer:"#d3a55d",merchant:"#ac6a52",worker:"#577c8b",robot:"#758994",mage:"#785aa0"};
+ strokeLine(ctx,[[xx(-.15),yy(-.36+g.bob)],[xx(-.21+g.stride),yy(-g.liftA)]],"#394640",s*.16);
+ strokeLine(ctx,[[xx(.15),yy(-.36+g.bob)],[xx(.21-g.stride),yy(-g.liftB)]],"#394640",s*.16);
+ const arm=undead?.61:.39;
+ strokeLine(ctx,[[xx(-arm-g.arm),yy(-.65+g.bob)],[x,yy(-.84+g.bob)],[xx(arm+g.arm),yy(-.65+g.bob)]],skin,s*.13);
+ ctx.fillStyle=Object.hasOwn(shirts,role)?shirts[role]:color;ctx.fillRect(x-s*.28,yy(-.96+g.bob),s*.56,s*.62);
+ if(robot){ctx.fillStyle=skin;ctx.fillRect(x-s*.26,yy(-1.42+g.bob),s*.52,s*.44)}
+ else ellipse(ctx,x,yy(-1.18+g.bob),s*.25,s*.28,skin);
+ if(undead||role==="guard"||role==="farmer"||role==="mage"||role==="worker")
+  ellipse(ctx,x,yy(-1.37+g.bob),s*(role==="farmer"||role==="mage"?.36:.26),s*.10,undead?"#465844":role==="guard"?"#87939a":role==="mage"?"#785aa0":"#d3b76d");
+}
+function drawAnimal(ctx,x,y,s,e,color,pose=null){
+ const g=gaitPose("animal",pose),fur=["#9e7954","#bba37a","#69776e"][(visualHash(e.id,4)>>>0)%3],xx=v=>x+v*s*g.facing,yy=v=>y+v*s;
+ for(const [i,dx] of [-.33,-.06,.22,.42].entries()){
+  const a=i%2===0;strokeLine(ctx,[[xx(dx),yy(-.43+g.bob)],[xx(dx+(a?g.stride:-g.stride)),yy(-(a?g.liftA:g.liftB))]],"#594e42",s*.10);
+ }
+ ellipse(ctx,x,yy(-.50+g.bob),s*.48,s*.27,fur);ellipse(ctx,xx(.43),yy(-.73+g.bob),s*.23,s*.24,fur);
+ poly(ctx,[[xx(.29),yy(-.87+g.bob)],[xx(.34),yy(-1.12+g.bob)],[xx(.47),yy(-.87+g.bob)]],fur,"#594e42");
+ ellipse(ctx,xx(.52),yy(-.75+g.bob),s*.035,s*.035,"#332d27");strokeLine(ctx,[[xx(-.40),yy(-.62+g.bob)],[xx(-.66),yy(-.78+g.arm)]],fur,s*.11);
+ ellipse(ctx,xx(.04),yy(-.53+g.bob),s*.14,s*.11,color);
 }
 function drawObject(ctx,x,y,s,role,color){
  if(role==="cache"){
@@ -352,15 +410,15 @@ function drawScenery(ctx,sx,sy,s,tile,theme,style){
   for(let i=0;i<3;i++){const x=(i-1)*.22,y=(i%2)*.10;shape([[x-.18,y],[x,y+.08],[x+.18,y],[x+.09,y-.21],[x-.12,y-.18]],rock,"#52605a")}
  }
 }
-function isoMap(ctx,w,zoom,focus,override="auto"){
- const {width:W,height:H}=ctx.canvas,nx=w.spec.width,ny=w.spec.height;
- const scale=Math.min((W-56)/(nx+ny),(H-106)/((nx+ny)*.51))*zoom,tw=2*scale,th=scale*1.02;
- const cx=focus?.x??nx/2,cy=focus?.y??ny/2;
- const p=(x,y)=>[W/2+(x-y-cx+cy)*scale,H/2+(x+y-cx-cy)*th/2+22];
- const terrain=buildTerrain(w,override),style=terrain.style,theme=terrain.theme;
+// Cached static ground; one canvas only, invalidated by terrain, viewport,
+// zoom or camera focus. The moving sprites are depth-sorted each frame.
+let groundCache=null;
+function groundLayer(terrain,W,H,nx,ny,scale,th,tw,cx,cy,p){
+ if(groundCache&&groundCache.terrain===terrain&&groundCache.W===W&&groundCache.H===H&&groundCache.scale===scale&&groundCache.cx===cx&&groundCache.cy===cy)return groundCache;
+ const canvas=document.createElement("canvas");canvas.width=W;canvas.height=H;
+ const ctx=canvas.getContext("2d"),style=terrain.style,theme=terrain.theme;
  const grad=ctx.createLinearGradient(0,0,0,H);grad.addColorStop(0,style.sky[0]);grad.addColorStop(1,style.sky[1]);ctx.fillStyle=grad;ctx.fillRect(0,0,W,H);
- const occupied=new Map();for(const e of w.entities){const k=e.x+","+e.y;if(!occupied.has(k))occupied.set(k,[]);occupied.get(k).push(e)}
- const sprites=[],mobile=movementTypes(w.spec),appearances=new Map(w.spec.types.map(t=>[t.id,appearanceFor(t,mobile.has(t.id))]));
+ const scenery=[];
  for(let x=0;x<nx;x++)for(let y=0;y<ny;y++){
   const [sx,sy]=p(x+.5,y+.5);if(sx<-tw||sx>W+tw||sy<-th||sy>H+th)continue;
   const tile=terrain.tiles[x*ny+y],h=tile.h,onPath=tile.road;
@@ -383,25 +441,47 @@ function isoMap(ctx,w,zoom,focus,override="auto"){
     }
    }else if(onPath&&h%5===0)ellipse(ctx,sx+scale*.17,sy-scale*.1,scale*.045,scale*.025,style.edge[0]);
   }
-  if(tile.prop&&!occupied.has(x+","+y)&&scale>=4)sprites.push({x:x+.5,y:y+.5,scenery:tile,id:h});
+  if(tile.prop&&scale>=4)scenery.push({x:x+.5,y:y+.5,scenery:tile,id:h,cell:x+","+y});
  }
- // Co-located groups are represented by an exact count, not fictitious positions.
+ groundCache={terrain,W,H,scale,cx,cy,canvas,scenery};return groundCache;
+}
+function isoMap(ctx,w,zoom,focus,override="auto",motions=new Map(),now=0){
+ const {width:W,height:H}=ctx.canvas,nx=w.spec.width,ny=w.spec.height;
+ const scale=Math.min((W-56)/(nx+ny),(H-106)/((nx+ny)*.51))*zoom,tw=2*scale,th=scale*1.02;
+ const cx=focus?.x??nx/2,cy=focus?.y??ny/2;
+ const p=(x,y)=>[W/2+(x-y-cx+cy)*scale,H/2+(x+y-cx-cy)*th/2+22];
+ const terrain=buildTerrain(w,override),style=terrain.style,theme=terrain.theme;
+ const ground=groundLayer(terrain,W,H,nx,ny,scale,th,tw,cx,cy,p);ctx.drawImage(ground.canvas,0,0);
+ const occupied=new Map(),poses=new Map(),covered=new Set();
+ for(const e of w.entities){
+  const k=e.x+","+e.y,pose=motionSample(e,motions,now);poses.set(e.id,pose);
+  if(!occupied.has(k))occupied.set(k,[]);occupied.get(k).push(e);
+  covered.add(k);covered.add(Math.floor(pose.x+.5)+","+Math.floor(pose.y+.5));
+ }
+ const sprites=ground.scenery.filter(prop=>!covered.has(prop.cell)),mobile=movementTypes(w.spec),appearances=new Map(w.spec.types.map(t=>[t.id,appearanceFor(t,mobile.has(t.id))]));
+ const badges=[];
+ // Group badges count real destination cells. Moving members remain visible
+ // until they arrive; settled crowds use the existing compact representation.
  for(const items of occupied.values()){
   const groups=new Map();for(const e of items){if(!groups.has(e.type))groups.set(e.type,[]);groups.get(e.type).push(e)}
-  const visible=[];for(const group of groups.values()){
+  for(const group of groups.values()){
    group.sort((a,b)=>a.id-b.id);
-   if(group.length>3)visible.push({...(group.find(e=>e.id===selected)||group[0]),stackCount:group.length});else visible.push(...group);
+   const representative=group.find(e=>e.id===selected)||group[0];
+   const visible=group.length>3?group.filter(e=>e===representative||poses.get(e.id).moving):group;
+   if(group.length>3){const [x,y]=p(representative.x+.5,representative.y+.5);badges.push([x,y+Math.max(3,scale)*.2,group.length])}
+   for(const e of visible){
+    const pose=poses.get(e.id),a=(visualHash(e.id,1)>>>0)%360*Math.PI/180,ring=.23*Math.sqrt((visualHash(e.id,2)>>>0)%101/100);
+    sprites.push({...e,x:pose.x+.5+Math.cos(a)*ring,y:pose.y+.5+Math.sin(a)*ring,pose});
+   }
   }
-  visible.forEach((e,i)=>{const ring=Math.min(.32,.12*Math.sqrt(i));const a=i*2.399963; sprites.push({...e,x:e.x+.5+Math.cos(a)*ring,y:e.y+.5+Math.sin(a)*ring})});
  }
  sprites.sort((a,b)=>(a.x+a.y)-(b.x+b.y)||a.x-b.x||a.id-b.id);
- const badges=[],s=Math.max(3,scale),roof=["#965048","#397e88","#c29951","#68568a","#507a52"];
+ const s=Math.max(3,scale),roof=["#965048","#397e88","#c29951","#68568a","#507a52"];
  for(const e of sprites){
   const [sx,sy]=p(e.x,e.y);if(sx<-s*3||sx>W+s*3||sy<-s*3||sy>H+s*3)continue;
   ellipse(ctx,sx,sy+s*.07,s*.43,s*.19,"#2c3c2c55");
   if(e.scenery){drawScenery(ctx,sx,sy,s,e.scenery,theme,style);continue}
   const color=palette[w.spec.types.findIndex(t=>t.id===e.type)%palette.length],role=appearances.get(e.type)||"unknown";
-  if(e.stackCount)badges.push([sx,sy+s*.2,e.stackCount]);
   if(e.id===selected){ellipse(ctx,sx,sy+s*.1,s*.56,s*.24,"#f2e396");ellipse(ctx,sx,sy+s*.1,s*.43,s*.15,"#557247")}
   if(role==="market"){
    // Open timber stall, striped original fabric and produce boxes.
@@ -439,20 +519,40 @@ function isoMap(ctx,w,zoom,focus,override="auto"){
    poly(ctx,[[sx,sy-s*.32],[sx+s*.7,sy],[sx,sy+s*.32],[sx-s*.7,sy]],"#735238");
    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){const xx=sx+(i-j)*s*.19,yy=sy+(i+j)*s*.10;ellipse(ctx,xx,yy-s*.08,s*.09,s*.16,"#bdd368")}
   }else if(characterRoles.has(role)){
-   drawCharacter(ctx,sx,sy,s,e,role,color);
+   if(s<8)drawDistantCharacter(ctx,sx,sy,s,e,role,color,e.pose);
+   else drawCharacter(ctx,sx,sy,s,e,role,color,e.pose);
   }else if(role==="animal"){
-   drawAnimal(ctx,sx,sy,s,e,color);
+   drawAnimal(ctx,sx,sy,s,e,color,e.pose);
   }else{
-   drawObject(ctx,sx,sy,s,role,color);
+   if(role==="vehicle"&&e.pose.facing<0){ctx.save();ctx.translate(sx,sy);ctx.scale(-1,1);drawObject(ctx,0,0,s,role,color);ctx.restore()}
+   else drawObject(ctx,sx,sy,s,role,color);
   }
  }
  for(const [x,y,count] of badges)countBadge(ctx,x,y,count,s);
 }
+function motionEnabled(){return $("map-motion").value==="smooth"}
+function motionActive(now){return [...mapMotion.values()].some(m=>now<m.start+MOTION_MS)}
+function stopMapFrame(){if(mapFrame)cancelAnimationFrame(mapFrame);mapFrame=0}
+function scheduleMapFrame(now){
+ if(!mapFrame&&!document.hidden&&motionEnabled()&&$("map-view").value==="iso"&&motionActive(now))
+  mapFrame=requestAnimationFrame(animateMap);
+}
+function animateMap(now){
+ mapFrame=0;
+ const w=state?.world;if(!w||document.hidden||!motionEnabled()||$("map-view").value!=="iso")return;
+ const active=motionActive(now);
+ if(!active||now-lastMapFrame>=FRAME_MS){paintMap(w,now);lastMapFrame=now}
+ if(active)scheduleMapFrame(now);
+}
 function drawMap(w){
+ stopMapFrame();
+ const theme=$("map-theme").value; $("map-theme-label").textContent="Scenery: "+terrainThemes[resolveMapTheme(w.spec,theme)].label+" (visual only).";
+ const now=performance.now();paintMap(w,now);lastMapFrame=now;scheduleMapFrame(now);
+}
+function paintMap(w,now){
  const canvas=$("map"),ctx=canvas.getContext("2d"),width=canvas.width,height=canvas.height;
  ctx.clearRect(0,0,width,height);
- const theme=$("map-theme").value; $("map-theme-label").textContent="Scenery: "+terrainThemes[resolveMapTheme(w.spec,theme)].label+" (visual only).";
- if($("map-view").value==="iso"){isoMap(ctx,w,Number($("map-zoom").value),mapFocus,theme);return}
+ if($("map-view").value==="iso"){isoMap(ctx,w,Number($("map-zoom").value),mapFocus,$("map-theme").value,motionEnabled()?mapMotion:new Map(),now);return}
  const dx=width/w.spec.width,dy=height/w.spec.height;
  ctx.fillStyle="#0b1713";ctx.fillRect(0,0,width,height);ctx.strokeStyle="#263b31";ctx.lineWidth=1;
  for(let x=0;x<=w.spec.width;x++){ctx.beginPath();ctx.moveTo(x*dx,0);ctx.lineTo(x*dx,height);ctx.stroke()}
@@ -462,13 +562,15 @@ function drawMap(w){
  if(Math.min(dx,dy)>=12)for(const [key,count] of counts)if(count>3){const [x,y]=key.split(",").map(Number);countBadge(ctx,(x+.5)*dx,(y+.5)*dy,count,Math.min(dx,dy)*.55)}
 }
 
-function render(s){state=s;$("connection").textContent="Connected";$("author").hidden=!!s.world;$("dashboard").hidden=!s.world;
+function render(s){const previous=state;state=s;$("connection").textContent="Connected";$("author").hidden=!!s.world;$("dashboard").hidden=!s.world;
  if(s.job){const signature=JSON.stringify(s.job);
  if(signature!==lastJob){lastJob=signature;$("lab-summary").hidden=true;if(s.job.status==="pending")$("result").textContent="Working locally…";else if(s.job.status==="error"){if(["requirements","architect"].includes(s.job.op))$("architect-status").textContent=s.job.error;else $("result").textContent=s.job.error;}
  else {const r=s.job.result;if(["requirements","architect"].includes(s.job.op)){renderArchitect(s.job.op,r);$("result").textContent=""}else if(s.job.op==="lab"){renderLab(r);$("result").textContent="Multi-seed lab completed."}else {if(r.pack){$("pack").value=JSON.stringify(r.pack,null,2);$("editor").replaceChildren();if(r.backend==="native"&&typeof r.source==="string")$("prompt").value=r.source}$("result").textContent=JSON.stringify(r.pack?{...r,source:undefined,pack:"Pack available above"}:r,null,2)}}}}
- if(!s.world)return;const w=s.world;
+ if(!s.world){mapMotion.clear();stopMapFrame();return}const w=s.world;
  $("title").textContent=w.summary.name;$("day").textContent="Day "+w.summary.day+(s.running?" · Running":" · Paused");
- if(displayedRevision===s.revision)return;displayedRevision=s.revision;
+ if(displayedRevision===s.revision)return;
+ mapMotion=nextMotion(previous?.world,w,mapMotion,performance.now(),motionEnabled()&&s.revision>displayedRevision&&!document.hidden);
+ displayedRevision=s.revision;
  const metrics=$("metrics");metrics.replaceChildren();for(const t of w.spec.types){const m=node("div",undefined,"metric");m.append(node("strong",w.summary.counts[t.id]||0),node("span",t.label));metrics.append(m)}
  const types=JSON.stringify(w.spec.types.map(x=>[x.id,x.label]));if(types!==filterTypes){filterTypes=types;$("filter").replaceChildren(new Option("All types",""),...w.spec.types.map(t=>new Option(t.label,t.id)));$("appearance-type").replaceChildren(...w.spec.types.map(t=>new Option(t.label,t.id)))}
  const exported=JSON.stringify(w.spec,null,2);if($("export").value!==exported)$("export").value=exported;
@@ -533,7 +635,17 @@ for(const id of ["run","pause"])bind(id,async()=>render(await api("run",{revisio
 $("filter").addEventListener("change",renderEntities);
 $("map-theme").replaceChildren(...Object.entries(terrainThemes).map(([id,style])=>new Option(style.label,id)));
 $("map-theme").addEventListener("change",()=>{if(state?.world)drawMap(state.world)});
-$("map-view").addEventListener("change",()=>{const grid=$("map-view").value==="grid";$("map-zoom").disabled=grid;$("map-focus").disabled=grid;$("map-theme").disabled=grid;if(state?.world)drawMap(state.world)});
+const motionPreference=matchMedia("(prefers-reduced-motion: reduce)");
+let motionOverride=false;
+function applyMotionPreference(){
+ if(!motionOverride)$("map-motion").value=motionPreference.matches?"instant":"smooth";
+ if(!motionEnabled())mapMotion.clear();
+ if(state?.world)drawMap(state.world);
+}
+$("map-motion").addEventListener("change",()=>{motionOverride=true;applyMotionPreference()});
+motionPreference.addEventListener("change",applyMotionPreference);applyMotionPreference();
+document.addEventListener("visibilitychange",()=>{if(document.hidden)stopMapFrame();else if(state?.world)drawMap(state.world)});
+$("map-view").addEventListener("change",()=>{const grid=$("map-view").value==="grid";$("map-zoom").disabled=grid;$("map-focus").disabled=grid;$("map-theme").disabled=grid;$("map-motion").disabled=grid;if(state?.world)drawMap(state.world)});
 $("map-zoom").addEventListener("change",()=>{if($("map-zoom").value==="1")mapFocus=null;if(state?.world)drawMap(state.world)});
 $("map-focus").addEventListener("click",()=>{const e=state?.world?.entities.find(x=>x.id===selected);if(!e){notice("Select an entity first.");return}mapFocus={x:e.x+.5,y:e.y+.5};$("map-view").value="iso";$("map-zoom").value="3";drawMap(state.world)});
 $("pack").addEventListener("input",()=>$("editor").replaceChildren());
