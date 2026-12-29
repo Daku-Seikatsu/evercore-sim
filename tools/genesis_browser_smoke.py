@@ -385,7 +385,8 @@ def main():
                             expect(page4.locator("#mind-traits")).to_contain_text("curiosity")
                             expect(page4.locator("#mind-attributes")).to_contain_text("charge: 0")
                             expect(page4.locator("#mind-goal")).to_contain_text("idle")
-                            traits=page4.locator("#mind-traits").inner_text()
+                            traits=page4.locator("#mind-traits li").all_inner_texts()
+                            assert len(traits)==4 and all(traits),traits
                             for hour in (1,2):
                                 page4.get_by_role("button",name="+1 hour").click()
                                 expect(page4.locator("#day")).to_contain_text(f"{hour:02d}:00")
@@ -400,7 +401,7 @@ def main():
                             assert page4.evaluate("document.documentElement.scrollWidth <= window.innerWidth+2")
                             page4.reload()
                             page4.locator("#entities button").first.click()
-                            expect(page4.locator("#mind-traits")).to_have_text(traits)
+                            expect(page4.locator("#mind-traits li")).to_have_text(traits)
                             expect(page4.locator("#mind-relations")).to_contain_text("affinity +2")
                             expect(page4.locator("#mind-memory")).to_contain_text("conversation")
                             assert not errors4,errors4
