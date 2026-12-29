@@ -207,6 +207,8 @@ def trial(pack,seed=42,days=20):
     pack=validate(pack)
     if days*pack["capacity"]**2*max(1,interaction_work(pack))>MAX_WORK*8:
         raise ValueError("Sandbox work budget exceeded; choose fewer days or smaller capacity")
+    from .genesis_navigation import MAX_NAV_WORK,navigation_work
+    if days*navigation_work(pack)>MAX_NAV_WORK*16:raise ValueError("Sandbox navigation budget exceeded; choose fewer days")
     a=GenesisWorld(pack,seed); b=GenesisWorld.restore(a.snapshot())
     initial=a.summary();counts=Counter();changed=Counter();samples=[]
     spatial=CrowdingTracker(pack);spatial.sample(a,0)

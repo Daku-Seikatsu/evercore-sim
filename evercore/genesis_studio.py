@@ -1,7 +1,7 @@
 """Local Genesis Studio using the existing authenticated loopback transport."""
 import threading
 import webbrowser
-from .genesis import GenesisWorld,validate,number,shape,living_clock,living_agents,autonomous_minds
+from .genesis import GenesisWorld,validate,number,shape,living_clock,living_agents,autonomous_minds,navigable_world
 from .genesis_planner import plan,trial,balance,GenesisPlanError
 from .genesis_native import NativePromptError
 from .genesis_store import GenesisStore
@@ -25,6 +25,13 @@ class GenesisStudio:
                              "events":[{k:v for k,v in e.items() if k not in ("changes","participants")} for e in w.events[-60:]]}
             if w.living_agents:result["world"]["activities"]=w.recent_activities()
             if w.autonomous:result["world"]["minds"]=w.mind_summaries()
+            if w.navigation:
+                # Bounded observed movement evidence only; no synthesized path.
+                result["world"]["movement_steps"]=[
+                    {"event":event["id"],"entity":c["id"],"from":[c["before"]["x"],c["before"]["y"]],
+                     "to":[c["after"]["x"],c["after"]["y"]]}
+                    for event in w.events[-60:] for c in event["changes"]
+                    if c["before"] and c["after"] and (c["before"]["x"],c["before"]["y"])!=(c["after"]["x"],c["after"]["y"])]
         return result
     def advance(self,amount,*,hours=False):
         snapshot=self.world.snapshot()
@@ -45,13 +52,16 @@ class GenesisStudio:
                 "requirements":"op prompt model seed","architect":"op prompt contract model seed","balance":"op pack rule type target seed days","lab":"op pack seed seeds days","create":"op pack seed","step":"op revision days",
                 "run":"op revision enabled","validate":"op pack","living_clock":"op pack hours","living_agents":"op pack hours",
                 "step_hour":"op revision","speed":"op revision value","autonomous_minds":"op pack hours",
-                "mind":"op revision entity"}
+                "mind":"op revision entity","navigation":"op pack seed hours"}
         op=req.get("op")
         if not isinstance(op,str) or op not in fields:raise ValueError("Unknown operation")
         shape(req,fields[op]+(" clock" if op=="generate" and "clock" in req else ""),"request")
         with self.lock:
             if op=="state":return self.state()
             if op=="validate":return {"pack":validate(req["pack"])}
+            if op=="navigation":
+                if self.world or (self.job and self.job["status"]=="pending"):raise ValueError("Create a new world to change terrain")
+                return {"pack":navigable_world(req["pack"],req["seed"],req["hours"])}
             if op in ("living_clock","living_agents","autonomous_minds"):
                 if self.world or (self.job and self.job["status"]=="pending"):raise ValueError("Create a new world to change its clock")
                 upgrade={"living_clock":living_clock,"living_agents":living_agents,"autonomous_minds":autonomous_minds}[op]
@@ -63,12 +73,12 @@ class GenesisStudio:
                 if op=="generate":
                     prompt,backend,model=req["prompt"],req["backend"],req["model"]
                     clock=req.get("clock","daily")
-                    if clock not in ("daily","living","agents","minds"):raise ValueError("Unknown clock mode")
+                    if clock not in ("daily","living","agents","minds","navigation"):raise ValueError("Unknown clock mode")
                     def work():
                         result=plan(prompt,backend,model,seed,timeout=300)
                         if clock=="daily":return result
                         try:
-                            pack={"living":living_clock,"agents":living_agents,"minds":autonomous_minds}[clock](result["pack"])
+                            pack=navigable_world(result["pack"],seed) if clock=="navigation" else {"living":living_clock,"agents":living_agents,"minds":autonomous_minds}[clock](result["pack"])
                             evidence=trial(pack,seed,5)
                             if result["backend"]=="ollama" and not evidence["state_changes"]:raise ValueError("No state changes in hourly trial")
                         except ValueError as exc:
@@ -76,7 +86,8 @@ class GenesisStudio:
                                 "Living clock or agent schedule exceeded the validated workload or produced no changes. Choose the original daily clock or reduce capacity and review the schedule.") from exc
                         return {**result,"pack":pack,
                                 "warning":result.get("warning","")+" (Planner evidence before timing conversion; see the new trial below.)",
-                                "clock_warning":("Autonomous Minds: controlled actors choose among eligible movement rules; persistent bounded profiles and contact memories. Other effects retain authored schedules."
+                                "clock_warning":("Intelligent Navigation: explicit blocked cells and roads, bounded cardinal routes in authored approach range. Inspect terrain and test."
+                                                 if clock=="navigation" else "Autonomous Minds: controlled actors choose among eligible movement rules; persistent bounded profiles and contact memories. Other effects retain authored schedules."
                                                  if clock=="minds" else "Living Agents: eligible movement repeats every 2 hours, typed combat/aid/recovery/conversation every 4 hours; other rules stay daily."
                                                  if clock=="agents" else "Pure movement rules (interval 1) scheduled every 2 hours; other rules keep daily intervals.")
                                                  +" Review and test the new pack.",

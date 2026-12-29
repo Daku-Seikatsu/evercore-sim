@@ -407,6 +407,65 @@ def main():
                             assert not errors4,errors4
                             page4.close()
                         finally:server4.shutdown();thread4.join()
+                    navigation=GenesisStudio(Path(d)/"navigation.db")
+                    with make_server(navigation,0,genesis=True) as server5:
+                        thread5=threading.Thread(target=server5.serve_forever,daemon=True);thread5.start()
+                        try:
+                            page5=browser.new_page(viewport={"width":1200,"height":900},bypass_csp=bool(args.axe_script))
+                            errors5=[];page5.on("pageerror",lambda e:errors5.append(str(e)))
+                            page5.goto(f"http://127.0.0.1:{server5.server_port}/")
+                            page5.locator("#clock-mode").select_option("navigation")
+                            page5.locator("#prompt").fill("Crystal workshop")
+                            with patch("evercore.genesis_planner.OllamaPlanner",side_effect=AssertionError("Unexpected model")):
+                                page5.get_by_role("button",name="Generate mechanics").click()
+                                expect(page5.locator("#result")).to_contain_text('"backend": "native"',timeout=15000)
+                            assert page5.evaluate("() => JSON.parse($('pack').value).schema") == 5
+                            detour={"schema":1,"name":"Browser detour","width":8,"height":7,"capacity":12,
+                                      "types":[entity("courier","Courier",attr("charge",0)),entity("depot","Depot")],
+                                      "groups":[group("courier",1,1,3),group("depot",1,5,3)],
+                                      "rules":[rule("route","Travel to depot","courier",[effect("approach")],target="depot",radius=16,priority=90)]}
+                            page5.locator("#pack").fill(json.dumps(detour))
+                            page5.locator("#navigation").click()
+                            expect(page5.locator("#result")).to_contain_text("Intelligent Navigation enabled")
+                            page5.get_by_text("Navigation terrain",exact=True).click()
+                            page5.get_by_label("Impassable cells (JSON)").fill("[[3,2],[3,3],[3,4]]")
+                            page5.get_by_label("Road cells (JSON)").fill("[]")
+                            page5.get_by_role("button",name="Validate",exact=True).click()
+                            expect(page5.locator("#result")).to_have_text("Validated")
+                            scan("Genesis navigation editor",page5)
+                            page5.get_by_role("button",name="Create world").click()
+                            page5.locator("#entities button").first.click()
+                            expect(page5.locator("#mind-route")).to_contain_text("no destination")
+                            for hour in (1,2):
+                                page5.get_by_role("button",name="+1 hour").click()
+                                expect(page5.locator("#day")).to_contain_text(f"{hour:02d}:00")
+                            expect(page5.locator("#mind-route")).to_contain_text("reachable · 7 remaining")
+                            assert page5.evaluate("""() => {
+                              const w=state.world,route=selectedRoute.cells,blocked=new Set(w.spec.terrain.blocked.map(p=>p.join(",")));
+                              return route.length===8&&route.every(p=>!blocked.has(p.join(",")))&&route.some(p=>p[1]!==3)&&route.at(-1).join(",")==="5,3";
+                            }""")
+                            page5.locator("#map-view").select_option("grid")
+                            scan("Genesis navigation grid",page5)
+                            page5.locator("#map-view").select_option("iso")
+                            page5.evaluate("() => window.navBefore=state.world")
+                            page5.get_by_role("button",name="+1 day").click()
+                            expect(page5.locator("#day")).to_contain_text("Day 1")
+                            expect(page5.locator("#mind-route")).to_contain_text("arrived")
+                            assert page5.evaluate("""() => {
+                              const w=state.world,m=nextMotion(window.navBefore,w,new Map(),0,true).get(1);
+                              const blocked=new Set(w.spec.terrain.blocked.map(p=>p.join(",")));
+                              return m?.points?.length===8&&m.points.every((p,i)=>!blocked.has(p.join(","))&&
+                               (!i||Math.abs(p[0]-m.points[i-1][0])+Math.abs(p[1]-m.points[i-1][1])===1))&&m.points.at(-1).join(",")==="5,3";
+                            }""")
+                            page5.set_viewport_size({"width":390,"height":844})
+                            scan("Genesis navigation mobile",page5)
+                            assert page5.evaluate("document.documentElement.scrollWidth <= window.innerWidth+2")
+                            page5.reload()
+                            page5.locator("#entities button").first.click()
+                            expect(page5.locator("#mind-route")).to_contain_text("arrived")
+                            assert not errors5,errors5
+                            page5.close()
+                        finally:server5.shutdown();thread5.join()
                     browser.close()
             finally:server.shutdown();thread.join()
     assert not violations,violations

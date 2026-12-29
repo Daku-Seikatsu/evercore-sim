@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 import time
 import sqlite3
-from .genesis import GenesisWorld,validate,number,living_clock,living_agents,autonomous_minds
+from .genesis import GenesisWorld,validate,number,living_clock,living_agents,autonomous_minds,navigable_world
 from .genesis_store import GenesisStore
 from .genesis_lab import lab
 from .genesis_architect import architect, extract_contract, validate_contract, verify_contract
@@ -40,6 +40,7 @@ def main(argv=None):
         if name=="balance":q.add_argument("--rule",required=True);q.add_argument("--type",required=True);q.add_argument("--target",required=True,type=int);q.add_argument("--out",required=True)
     for name in ("living-clock","living-agents","autonomous-minds"):
         q=sub.add_parser(name);q.add_argument("pack");q.add_argument("--hours",type=int,default=2);q.add_argument("--out",required=True)
+    q=sub.add_parser("navigation");q.add_argument("pack");q.add_argument("--seed",type=int,default=42);q.add_argument("--hours",type=int,default=2);q.add_argument("--out",required=True)
     q=sub.add_parser("create");q.add_argument("db");q.add_argument("pack");q.add_argument("--seed",type=int,default=42)
     for name in ("run","status","watch","export","backup","studio","mind"):
         q=sub.add_parser(name);q.add_argument("db")
@@ -80,6 +81,8 @@ def main(argv=None):
         elif a.command in ("living-clock","living-agents","autonomous-minds"):
             upgrade={"living-clock":living_clock,"living-agents":living_agents,"autonomous-minds":autonomous_minds}[a.command]
             result=upgrade(read_pack(a.pack),a.hours);write_pack(a.out,result)
+        elif a.command=="navigation":
+            result=navigable_world(read_pack(a.pack),a.seed,a.hours);write_pack(a.out,result)
         elif a.command=="studio":
             from .genesis_studio import launch
             launch(a.db,a.port);return 0

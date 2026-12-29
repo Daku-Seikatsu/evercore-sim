@@ -460,6 +460,68 @@ python -m evercore genesis mind minds.db 1
 python -m evercore genesis studio minds.db
 ```
 
+## Intelligent Navigation (schema 5, opt-in)
+
+Choose **Intelligent Navigation (routed terrain)** in the Studio simulation clock
+before generating a new world, or import a schema 1–4 pack and choose
+**Enable Intelligent Navigation**. This creates a new schema 5 pack with
+Autonomous Minds and an explicit, seed-stable terrain map:
+
+```json
+{"terrain":{"blocked":[[3,2],[3,3],[3,4]],"roads":[[1,3],[2,3]]}}
+```
+
+The default layout connects initial group anchors with bounded road cells and
+places isolated interior obstacles using the specified terrain seed and world
+name. It reserves every possible initial group spawn coordinate, including
+spread. The same input produces the same terrain; changing the seed can produce
+a different layout. The visual editor allows editing both coordinate arrays.
+There are at most 512 blocked and 512 road cells. Coordinates must be integer,
+in bounds, unique, and cannot overlap; blocked cells cannot intersect the
+initial group spawn regions. Tiny or dense worlds may have few or no generated
+obstacles. Authored obstacle walls may disconnect regions deliberately.
+
+* A breadth-first cardinal search selects the shortest traversable path within
+  the **authored approach radius** (now route length for controlled approach
+  target selection, not just Manhattan distance). Road cells break equal-length
+  search ties; they do not make movement faster.
+* Controlled agents consider reachable eligible targets before applying their
+  existing continuity, relationship and priority rules. A physically closer
+  but unreachable target does not prevent selecting another reachable target.
+  If no reachable approach or other eligible movement exists, the goal is
+  recorded as blocked. A route longer than the authored radius is unavailable,
+  even if a longer detour would exist.
+* Each approach effect moves at most one cardinal tile. Wander and disperse
+  cannot enter blocked cells; mixed and uncontrolled movement effects also
+  obey terrain, without suppressing their non-movement effects. Multiple
+  authored effects may still move more than once per tick.
+* Spawn, conversion, transfers and other authored effects retain their
+  existing semantics. Entities can share an open cell: there is no dynamic
+  collision avoidance, line of sight, projectile blocking, building interior,
+  road speed bonus, or automatic connection of every authored region.
+* The selected mind inspector shows a read-only route to its last chosen,
+  still-eligible destination based on **current** positions, not a guaranteed
+  future plan. The isometric and tactical maps show actual blocked cells and
+  roads independently of their decorative theme. A dashed route uses the
+  engine-provided coordinates. Playback animates contiguous adjacent
+  movement evidence from the last 60 events; if evidence is incomplete or a
+  multi-effect change lacks intermediate steps, the actual position is shown
+  rather than inventing a shortcut through an obstacle.
+* The separate navigation budget bounds daily grid-cell visits (each has at
+  most four neighbors), and limits batch, trial and multi-seed lab work.
+  Searches stay within radius 0–16, use deterministic neighbor ordering, and
+  run without a model or network. Schema 5 saves use `evercore-genesis-5`;
+  all stored entity/event coordinates must be passable. Schemas 1–4 retain
+  their original behavior and digest. No in-place save migration.
+
+```sh
+python -m evercore genesis navigation minds.json --seed 42 --out routed.json
+python -m evercore genesis validate routed.json
+python -m evercore genesis lab routed.json --seed 42 --seeds 3 --days 10
+python -m evercore genesis create routed.db routed.json --seed 42
+python -m evercore genesis studio routed.db
+```
+
 ## Mechanics language (format 1)
 
 Root object: schema=1, name, width/height (2–64), capacity (1–1024), types,

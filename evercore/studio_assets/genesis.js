@@ -1,5 +1,6 @@
 "use strict";
 const $=id=>document.getElementById(id), token=document.querySelector('meta[name="studio-token"]').content;
+let selectedRoute=null;
 let state=null,queue=Promise.resolve(),lastJob="",selected=0,displayedRevision=-1,filterTypes="";
 const palette=["#91e3a2","#efb07b","#ed777e","#a9b5fc","#f0df82","#70d6dd","#d5a1ee","#c8d0d1","#ff95c0","#9cb2ff","#9ee3dc","#cddc65","#d6a885","#9fa7ad","#7bcd64","#f1b7ff"];
 function node(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n}
@@ -7,8 +8,8 @@ async function api(op,fields={}){const res=await fetch("/api",{method:"POST",hea
 const pack=()=>JSON.parse($("pack").value),seed=()=>Number($("seed").value);
 function notice(text){$("error").textContent=text}
 function refreshClockEditor(){
- try{const p=pack();$("living-clock").disabled=p.schema!==1;$("living-agents").disabled=![1,2].includes(p.schema);$("autonomous-minds").disabled=![1,2,3].includes(p.schema)}
- catch{$("living-clock").disabled=true;$("living-agents").disabled=true;$("autonomous-minds").disabled=true}
+ try{const p=pack();$("living-clock").disabled=p.schema!==1;$("living-agents").disabled=![1,2].includes(p.schema);$("autonomous-minds").disabled=![1,2,3].includes(p.schema);$("navigation").disabled=![1,2,3,4].includes(p.schema)}
+ catch{$("living-clock").disabled=true;$("living-agents").disabled=true;$("autonomous-minds").disabled=true;$("navigation").disabled=true}
 }
 function invalidateContractEvidence(){
  $("architect-details").hidden=true;
@@ -33,10 +34,15 @@ function editPack(){const p=pack(),root=$("editor");root.replaceChildren();
   p.activities.forEach((record,index)=>{const row=node("div",undefined,"fields");for(const k of Object.keys(record))field(row,k,record,k);row.append(actionButton("Remove interaction",()=>{p.activities.splice(index,1);update()}));section.append(row)});
   section.append(actionButton("Add interaction",()=>{p.activities.push({rule:"",kind:"conversation",hours:0,start:0,end:23});update()}));root.append(section);
  }
- if(p.schema===4&&p.minds){
+ if(p.schema>=4&&p.minds){
   const detail=node("details");detail.append(node("summary","Autonomous Minds types"),node("p","Choose controlled type identifiers. Only eligible actor movement competes; other rules remain authored."));
   for(const t of p.types){const label=node("label",t.label,"mind-type-option"),input=node("input");input.type="checkbox";input.checked=p.minds.types.includes(t.id);
    input.addEventListener("change",()=>{p.minds.types=input.checked?[...p.minds.types,t.id]:p.minds.types.filter(id=>id!==t.id);$("pack").value=JSON.stringify(p,null,2)});label.prepend(input);detail.append(label);}
+  root.append(detail);
+ }
+ if(p.schema===5&&p.terrain){
+  const detail=node("details");detail.append(node("summary","Navigation terrain"),node("p","Edit blocked and road coordinates [x,y]. Obstacles cannot overlap roads or any initial spawn area."));
+  for(const k of ["blocked","roads"]){const label=node("label",k==="blocked"?"Impassable cells (JSON)":"Road cells (JSON)"),input=node("textarea");input.rows=4;input.value=JSON.stringify(p.terrain[k]);input.addEventListener("change",()=>{try{const cells=JSON.parse(input.value);if(!Array.isArray(cells))throw Error("Expected a coordinate array");p.terrain[k]=cells;$("pack").value=JSON.stringify(p,null,2);notice("")}catch(e){notice(e.message);input.value=JSON.stringify(p.terrain[k])}});label.append(input);detail.append(label)}
   root.append(detail);
  }
  for(const [name,items] of [["Entity types",p.types],["Initial groups",p.groups],["Behavior rules",p.rules]]){
@@ -86,6 +92,11 @@ function motionSample(e,motions,now){
  const progress=Math.max(0,Math.min(1,(now-m.start)/MOTION_MS));
  // Smoothstep stops cleanly before the next observed simulation day.
  const t=progress*progress*(3-2*progress);
+ if(m.points?.length>1){
+  const offset=t*(m.points.length-1),i=Math.min(m.points.length-2,Math.floor(offset)),part=offset-i;
+  const a=m.points[i],b=m.points[i+1],dx=b[0]-a[0],dy=b[1]-a[1];
+  return {x:progress===1?e.x:a[0]+dx*part,y:progress===1?e.y:a[1]+dy*part,progress,moving:progress<1,facing:dx>dy?1:-1,distance:m.distance};
+ }
  return {x:progress===1?e.x:m.x+(e.x-m.x)*t,y:progress===1?e.y:m.y+(e.y-m.y)*t,
   progress,moving:progress<1,facing:m.facing,distance:m.distance};
 }
@@ -94,10 +105,37 @@ function nextMotion(previous,current,motions,now,enabled=true){
  const result=new Map();
  if(!enabled||!previous||clockStamp(current)<=clockStamp(previous)||String(current.map_seed)!==String(previous.map_seed))return result;
  const old=new Map(previous.entities.map(e=>[e.id,e]));
+ const routed=!!current.spec?.terrain,tracks=new Map(),blocked=new Set((current.spec?.terrain?.blocked||[]).map(p=>p.join(",")));
+ if(routed)for(const step of current.movement_steps||[]){
+  if(step.event<=previous.summary.events||step.event>current.summary.events)continue;
+  if(!tracks.has(step.entity))tracks.set(step.entity,[]);
+  tracks.get(step.entity).push(step);
+ }
  for(const e of current.entities){
   const prior=old.get(e.id);if(!prior)continue; // New entities appear at their actual spawn cell.
   const sampled=motionSample(prior,motions,now),existing=motions.get(e.id);
   if(prior.x===e.x&&prior.y===e.y){if(existing)result.set(e.id,existing);continue}
+  if(routed){
+   // Do not draw a shortcut through an obstacle when a batch skipped snapshots.
+   // Animate only contiguous recorded cardinal steps. If evidence is missing
+   // (or one mixed event contains several steps), show the authoritative cell.
+   let points=[[prior.x,prior.y]],valid=true;
+   for(const step of tracks.get(e.id)||[]){
+    const last=points[points.length-1],a=step.from,b=step.to;
+    if(a[0]!==last[0]||a[1]!==last[1]||Math.abs(b[0]-a[0])+Math.abs(b[1]-a[1])!==1||blocked.has(b.join(","))){valid=false;break}
+    points.push(b);
+   }
+   const last=points[points.length-1];
+   if(valid&&points.length>1&&last[0]===e.x&&last[1]===e.y){
+    if(existing?.points&&sampled.moving){
+     const t=Math.max(0,Math.min(1,(now-existing.start)/MOTION_MS)),i=Math.min(existing.points.length-2,Math.floor(t*t*(3-2*t)*(existing.points.length-1)));
+     const prefix=[[sampled.x,sampled.y],...existing.points.slice(i+1,-1)];
+     if(prefix.length+points.length<=64)points=[...prefix,...points];
+    }
+    result.set(e.id,{points,start:now,x:points[0][0],y:points[0][1],distance:points.length-1,facing:sampled.facing});
+   }
+   continue;
+  }
   const dx=e.x-sampled.x,dy=e.y-sampled.y,distance=Math.hypot(dx,dy);
   if(distance<1e-6)continue;
   result.set(e.id,{x:sampled.x,y:sampled.y,start:now,distance,facing:Math.abs(dx-dy)>.001?(dx>dy?1:-1):sampled.facing});
@@ -528,7 +566,7 @@ function terrainNoise(x,y,seed,block){
 let terrainCache=null;
 function buildTerrain(w,override="auto"){
  const spec=w.spec,nx=spec.width,ny=spec.height,theme=resolveMapTheme(spec,override),style=terrainThemes[theme];
- const key=JSON.stringify([String(w.map_seed??w.seed??"0"),spec.name,nx,ny,spec.types.map(t=>[t.id,t.label]),spec.groups,theme]);
+ const key=JSON.stringify([String(w.map_seed??w.seed??"0"),spec.name,nx,ny,spec.types.map(t=>[t.id,t.label]),spec.groups,theme,...(spec.terrain?[spec.terrain]:[])]);
  if(terrainCache?.key===key)return terrainCache.value;
  const seed=textHash(key),roads=new Set(),anchors=[],groups=spec.groups||[],typeRoles=new Map(spec.types.map(t=>[t.id,appearanceFor(t,false,new Map())]));
  const pos=(x,y)=>x+","+y,inside=(x,y)=>x>=0&&x<nx&&y>=0&&y<ny;
@@ -569,6 +607,8 @@ function buildTerrain(w,override="auto"){
    for(let y=0;y<ny;y++)road(cx,y);
   }
  }
+ const blocked=new Set((spec.terrain?.blocked||[]).map(p=>pos(...p)));
+ if(spec.terrain){roads.clear();for(const p of spec.terrain.roads)roads.add(pos(...p))}
  const anchorCells=new Set(groups.map(g=>pos(g.x,g.y))),tiles=new Array(nx*ny);
  for(let x=0;x<nx;x++)for(let y=0;y<ny;y++){
   const h=terrainHash(x,y,seed),region=terrainNoise(x,y,seed,Math.max(3,Math.round(Math.min(nx,ny)/5))),onRoad=roads.has(pos(x,y));
@@ -584,7 +624,8 @@ function buildTerrain(w,override="auto"){
    else if(style.decor==="crystal"){if(region>.42&&h%13===0)prop="crystal";else if(h%19===0)prop="rock"}
    else if(style.decor==="tech"){if(x%2===0&&y%2===0&&h%4===0)prop="tech";else if(h%17===0)prop="vent"}
   }
-  tiles[x*ny+y]={road:onRoad,ground,prop,h,region};
+  const impassable=blocked.has(pos(x,y));if(spec.terrain)prop=impassable?"rock":(prop==="shrub"?"shrub":"");
+  tiles[x*ny+y]={road:onRoad,ground,prop,h,region,blocked:impassable};
  }
  const value={theme,seed,tiles,style};terrainCache={key,value};return value;
 }
@@ -651,7 +692,7 @@ function groundLayer(terrain,W,H,nx,ny,scale,th,tw,cx,cy,p){
   const diamond=[[sx,sy-th/2],[sx+scale,sy],[sx,sy+th/2],[sx-scale,sy]];
   if(x===nx-1)poly(ctx,[[sx+scale,sy],[sx,sy+th/2],[sx,sy+th/2+scale*.65],[sx+scale,sy+scale*.65]],style.edge[0]);
   if(y===ny-1)poly(ctx,[[sx-scale,sy],[sx,sy+th/2],[sx,sy+th/2+scale*.65],[sx-scale,sy+scale*.65]],style.edge[1]);
-  poly(ctx,diamond,onPath?style.road[h%2]:style.ground[tile.ground]);
+  poly(ctx,diamond,tile.blocked?"#4b4d4a":onPath?style.road[h%2]:style.ground[tile.ground],tile.blocked?"#e3a66e":undefined);
   if(scale>=4){
    if(style.kind==="station"){
     // Panel seams and illuminated guidance stripes.
@@ -698,7 +739,10 @@ function isoMap(ctx,w,zoom,focus,override="auto",motions=new Map(),now=0,cues=[]
  // Show the selected agent's last authored destination, not an invented
  // path. Omit the indicator if the destination is absent or incompatible.
  const goal=w.minds?.find(m=>m.id===selected)?.goal;
- if(goal?.target){
+ if(w.spec.terrain){
+  const route=selectedRoute?.entity===selected&&selectedRoute?.revision===state?.revision?selectedRoute.cells:[];
+  if(route?.length>1){ctx.save();ctx.setLineDash([5,4]);strokeLine(ctx,route.map(([x,y])=>p(x+.5,y+.5)),"#f3e69f",2.5);ctx.restore()}
+ }else if(goal?.target){
   const actor=w.entities.find(e=>e.id===selected),target=w.entities.find(e=>e.id===goal.target);
   const rule=w.spec.rules.find(r=>r.id===goal.rule);
   if(actor&&target&&rule?.actor===actor.type&&rule.target===target.type){
@@ -802,6 +846,12 @@ function paintMap(w,now){
  ctx.fillStyle="#0b1713";ctx.fillRect(0,0,width,height);ctx.strokeStyle="#263b31";ctx.lineWidth=1;
  for(let x=0;x<=w.spec.width;x++){ctx.beginPath();ctx.moveTo(x*dx,0);ctx.lineTo(x*dx,height);ctx.stroke()}
  for(let y=0;y<=w.spec.height;y++){ctx.beginPath();ctx.moveTo(0,y*dy);ctx.lineTo(width,y*dy);ctx.stroke()}
+ if(w.spec.terrain){
+  for(const [x,y] of w.spec.terrain.roads){ctx.fillStyle="#7c714e";ctx.fillRect(x*dx+1,y*dy+1,Math.max(1,dx-2),Math.max(1,dy-2))}
+  for(const [x,y] of w.spec.terrain.blocked){ctx.fillStyle="#4b4d4a";ctx.fillRect(x*dx,y*dy,dx,dy);ctx.strokeStyle="#e3a66e";ctx.strokeRect(x*dx+.5,y*dy+.5,dx-1,dy-1)}
+  const route=selectedRoute?.entity===selected&&selectedRoute?.revision===state?.revision?selectedRoute.cells:[];
+  if(route?.length>1)strokeLine(ctx,route.map(([x,y])=>[(x+.5)*dx,(y+.5)*dy]),"#f3e69f",2.5);
+ }
  const counts=new Map();
  for(const e of w.entities){const color=palette[w.spec.types.findIndex(t=>t.id===e.type)%palette.length];ellipse(ctx,(e.x+.5)*dx,(e.y+.5)*dy,Math.max(2,Math.min(dx,dy)*.27),Math.max(2,Math.min(dx,dy)*.27),color);const key=e.x+","+e.y;counts.set(key,(counts.get(key)||0)+1)}
  if(Math.min(dx,dy)>=12)for(const [key,count] of counts)if(count>3){const [x,y]=key.split(",").map(Number);countBadge(ctx,(x+.5)*dx,(y+.5)*dy,count,Math.min(dx,dy)*.55)}
@@ -884,7 +934,7 @@ function entityName(w,id){const e=w.entities.find(x=>x.id===id);return e?(w.spec
 function renderMind(e){
  const w=state?.world,m=w?.minds?.find(m=>m.id===e?.id);
  $("entity-mind").hidden=!m;
- if(!m){mindRequest="";return}
+ if(!m){mindRequest="";selectedRoute=null;$("mind-route").hidden=true;return}
  const g=m.goal,r=w.spec.rules.find(r=>r.id===g.rule);
  $("mind-routine").textContent="Daily routine: "+m.routine+" · Shift offset "+m.shift+"h";
  $("mind-goal").textContent=(r?"Last movement decision: "+r.label+(g.target?" → "+entityName(w,g.target):"")+" · "+g.status:"Last movement decision: idle")+" · "+mindTime(g.stamp);
@@ -892,11 +942,16 @@ function renderMind(e){
  mindList("mind-attributes",Object.entries(e.attrs).map(([k,v])=>k+": "+v),"No authored attributes");
  const key=state.revision+":"+e.id;
  if(mindRequest===key)return;
- mindRequest=key;mindList("mind-relations",[],"Loading contacts…");mindList("mind-memory",[],"Loading memories…");
+ mindRequest=key;selectedRoute=null;$("mind-route").hidden=!w.spec.terrain;$("mind-route").textContent="Calculating route…";mindList("mind-relations",[],"Loading contacts…");mindList("mind-memory",[],"Loading memories…");
  $("mind-status").textContent="";
  api("mind",{revision:state.revision,entity:e.id}).then(result=>{
   if(mindRequest!==key||selected!==e.id||state.revision!==result.revision)return;
   const profile=result.mind;
+  if(profile.route){
+   selectedRoute={entity:e.id,revision:result.revision,cells:profile.route.cells};
+   $("mind-route").textContent="Navigation: "+profile.route.status+(profile.route.cells.length?" · "+(profile.route.cells.length-1)+" remaining step(s)":"");
+   paintMap(state.world,performance.now());
+  }
   mindList("mind-relations",profile.relations.map(x=>entityName(state.world,x.id)+" · affinity "+(x.score>0?"+":"")+x.score+" · "+x.count+" contact(s)"),"No recorded personal contacts");
   mindList("mind-memory",profile.memory.slice().reverse().map(x=>mindTime(x.stamp)+" · "+x.kind+(x.other?" with "+entityName(state.world,x.other):"")+" · event "+x.event),"No recorded memories");
  }).catch(()=>{if(mindRequest===key){mindRequest="";$("mind-status").textContent="Mind changed; select the entity again or advance the clock to refresh."}});
@@ -922,6 +977,10 @@ bind("load-starter",()=>{$("prompt").value=$("starter").value;});
 bind("generate",async()=>render(await api("generate",{prompt:$("prompt").value,backend:$("backend").value,model:$("model").value,seed:seed(),clock:$("clock-mode").value})));
 bind("requirements",async()=>{$("architect-status").textContent="Extracting locally…";$("architect-details").hidden=true;render(await api("requirements",{prompt:$("prompt").value,model:$("model").value,seed:seed()}))});
 bind("architect",async()=>{const contract=JSON.parse($("contract").value);$("architect-status").textContent="Compiling and verifying locally…";$("architect-details").hidden=true;render(await api("architect",{prompt:$("prompt").value,contract,model:$("model").value,seed:seed()}))});
+bind("navigation",async()=>{
+ const r=await api("navigation",{pack:pack(),seed:seed(),hours:2});$("pack").value=JSON.stringify(r.pack,null,2);editPack();
+ refreshClockEditor();invalidateContractEvidence();$("lab-summary").hidden=true;$("result").textContent="Intelligent Navigation enabled. Review blocked cells and roads, validate and trial before creating.";
+});
 bind("autonomous-minds",async()=>{
  const r=await api("autonomous_minds",{pack:pack(),hours:2});$("pack").value=JSON.stringify(r.pack,null,2);editPack();
  refreshClockEditor();invalidateContractEvidence();$("lab-summary").hidden=true;$("result").textContent="Autonomous Minds enabled. Review controlled types, validate and trial before creating a new world.";

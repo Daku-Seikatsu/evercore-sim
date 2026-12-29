@@ -3,6 +3,7 @@ from collections import Counter
 import hashlib
 
 from .genesis import GenesisWorld, MAX_WORK, canonical, number, validate, interaction_work
+from .genesis_navigation import MAX_NAV_WORK,navigation_work
 from .genesis_space import CrowdingTracker, crowding_alerts
 
 MAX_LAB_SEEDS = 8
@@ -20,6 +21,8 @@ def validate_lab(pack, seed, seeds, days):
     targets = max(1, interaction_work(pack))
     if seeds * days * pack["capacity"]**2 * targets > MAX_WORK * 8:
         raise ValueError("Lab work budget exceeded; choose fewer seeds, days or smaller capacity")
+    if seeds*days*navigation_work(pack)>MAX_NAV_WORK*16:
+        raise ValueError("Lab navigation budget exceeded; choose fewer seeds or days")
     return pack
 
 

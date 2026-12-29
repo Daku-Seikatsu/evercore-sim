@@ -12,6 +12,9 @@ from .genesis_minds import (TRAITS, MAX_MEMORY, MAX_RELATIONS, MAX_CONTACTS, AFF
                             GOAL_STATUS, new_mind, idle_goal, routine, movement_choice,
                             preference, target_order, remember)
 
+from .genesis_navigation import (Navigation, MAX_BLOCKED, MAX_ROADS, MAX_NAV_WORK,
+                                 group_cells, generated_terrain, navigation_work)
+
 MAX_TYPES = 16
 MAX_ENTITIES = 1024
 MAX_RULES = 24
@@ -65,7 +68,7 @@ def interaction_work(spec):
               for r in spec["rules"])
     # Bound repeated solo work as well in new packs, without changing schema 1.
     base=max(scans,max(repeats.values(),default=0))
-    if spec.get("schema")==4:
+    if spec.get("schema") in (4,5):
         # One additional linear planning/validation pass and bounded memory
         # housekeeping. Controlled target scans replace, not duplicate, the
         # original scans. Charge linear work in capacity-squared budget units.
@@ -128,7 +131,7 @@ def autonomous_minds(spec,hours=2):
     """Explicit new pack upgrade; select rule actors rather than inventing NPCs."""
     number(hours,1,HOURS_PER_DAY,"movement hours")
     pack=validate(spec)
-    if pack["schema"]==4:raise ValueError("Pack already has Autonomous Minds")
+    if pack["schema"]>=4:raise ValueError("Pack already has Autonomous Minds")
     if pack["schema"]<3:pack=living_agents(pack,hours)
     # Static solo production is not a personality by default. Include movement,
     # targeted interactions and conversion actors; otherwise expose passive
@@ -140,6 +143,32 @@ def autonomous_minds(spec,hours=2):
     pack["schema"]=4
     pack["minds"]={"types":[t["id"] for t in pack["types"] if t["id"] in eligible]}
     return validate(pack)
+
+def navigable_world(spec, seed=42, hours=2):
+    """Create a new explicitly routed schema 5 pack; never migrate a live save."""
+    number(seed,0,2**63-1,"terrain seed");number(hours,1,24,"movement hours")
+    pack=validate(spec)
+    if pack["schema"]==5:raise ValueError("Pack already has navigation")
+    if pack["schema"]<4:pack=autonomous_minds(pack,hours)
+    pack["schema"]=5;pack["terrain"]=generated_terrain(pack,seed)
+    return validate(pack)
+
+
+def _validate_terrain(spec):
+    terrain=shape(spec["terrain"],"blocked roads","terrain")
+    sets={}
+    for key,limit in (("blocked",MAX_BLOCKED),("roads",MAX_ROADS)):
+        cells=set()
+        for cell in array(terrain[key],0,min(limit,spec["width"]*spec["height"])):
+            array(cell,2,2)
+            x=number(cell[0],0,spec["width"]-1,"terrain x")
+            y=number(cell[1],0,spec["height"]-1,"terrain y")
+            if (x,y) in cells:raise ValueError("Duplicate terrain cell")
+            cells.add((x,y))
+        sets[key]=cells
+    if sets["blocked"] & sets["roads"]:raise ValueError("Blocked road cell")
+    if sets["blocked"] & group_cells(spec):raise ValueError("Blocked initial spawn area")
+
 
 def _validate_activities(spec):
     rules={r["id"]:r for r in spec["rules"]}
@@ -167,9 +196,9 @@ def validate(spec):
     """Validate all references, domains and action semantics before execution."""
     if not isinstance(spec,dict):raise ValueError("Invalid mechanics pack fields")
     schema=spec.get("schema")
-    extra=" clock activities minds" if type(schema) is int and schema==4 else " clock activities" if type(schema) is int and schema==3 else " clock" if type(schema) is int and schema==2 else ""
+    extra=" clock activities minds terrain" if type(schema) is int and schema==5 else " clock activities minds" if type(schema) is int and schema==4 else " clock activities" if type(schema) is int and schema==3 else " clock" if type(schema) is int and schema==2 else ""
     shape(spec,"schema name width height capacity types groups rules"+extra,"mechanics pack")
-    number(schema,1,4,"schema"); label(spec["name"])
+    number(schema,1,5,"schema"); label(spec["name"])
     for k in ("width","height"): number(spec[k],2,64,k)
     cap=number(spec["capacity"],1,MAX_ENTITIES,"capacity")
     types={}
@@ -240,13 +269,16 @@ def validate(spec):
             if e["op"] in ("convert","remove"): raise ValueError("Convert/remove must be final effect")
     if schema>=2:_validate_clock(spec["clock"],spec["rules"])
     if schema>=3:_validate_activities(spec)
-    if schema==4:
+    if schema>=4:
         shape(spec["minds"],"types","minds")
         allowed=array(spec["minds"]["types"],1,MAX_TYPES);seen_minds=set()
         for t in allowed:
             kind(t)
             if t in seen_minds:raise ValueError("Duplicate autonomous type")
             seen_minds.add(t)
+    if schema==5:
+        _validate_terrain(spec)
+        if navigation_work(spec)>MAX_NAV_WORK:raise ValueError("Navigation work budget exceeded; reduce capacity or approach schedules")
     # Worst-case target scans per full day (including substeps) remain bounded.
     if cap*cap*interaction_work(spec)>MAX_WORK:
         raise ValueError("Target-search work budget exceeded; reduce capacity or interaction rules")
@@ -259,7 +291,9 @@ class GenesisWorld:
         self.day=0; self.hour=0; self.next_id=1; self.next_event=1; self.entities={}; self.events=[]
         self.hourly=self._spec["schema"]>=2
         self.living_agents=self._spec["schema"]>=3
-        self.autonomous=self._spec["schema"]==4
+        self.autonomous=self._spec["schema"]>=4
+        self.navigation=Navigation(self._spec) if self._spec["schema"]==5 else None
+        self._nav_work=navigation_work(self._spec)
         self._mind_types=set(self._spec.get("minds",{}).get("types",[]))
         self._minds={}
         clock=self._spec.get("clock",{})
@@ -356,12 +390,21 @@ class GenesisWorld:
                     e["attrs"][attr]-=moved; other["attrs"][attr]+=moved
                 else: e["attrs"][attr]=max(limits["min"],min(limits["max"],v if op=="set" else old+v))
             elif op=="approach":
-                dx=other["x"]-e["x"]; dy=other["y"]-e["y"]
-                if dx: e["x"]+=1 if dx>0 else -1
-                elif dy: e["y"]+=1 if dy>0 else -1
+                if self.navigation:
+                    path=self.navigation.route((e["x"],e["y"]),(other["x"],other["y"]),r["radius"])
+                    if len(path)>1:e["x"],e["y"]=path[1]
+                else:
+                    dx=other["x"]-e["x"]; dy=other["y"]-e["y"]
+                    if dx: e["x"]+=1 if dx>0 else -1
+                    elif dy: e["y"]+=1 if dy>0 else -1
             elif op=="wander":
                 dx,dy=((0,1),(0,-1),(1,0),(-1,0))[self._roll(e["id"],r["id"],4)]
-                e["x"],e["y"]=self._position(e["x"]+dx,e["y"]+dy)
+                if self.navigation:
+                    directions=((0,1),(0,-1),(1,0),(-1,0));start=directions.index((dx,dy))
+                    for i in range(4):
+                        ox,oy=directions[(start+i)%4];pos=(e["x"]+ox,e["y"]+oy)
+                        if self.navigation.passable(pos):e["x"],e["y"]=pos;break
+                else:e["x"],e["y"]=self._position(e["x"]+dx,e["y"]+dy)
             elif op=="disperse":
                 # Authored, opt-in pressure relief. Never displace another agent
                 # or prohibit legitimate contact for transfer/conversion.
@@ -372,6 +415,7 @@ class GenesisWorld:
                     candidates=sorted({self._position(here[0]+dx,here[1]+dy)
                                       for dx,dy in ((0,1),(0,-1),(1,0),(-1,0))}
                                       - {here})
+                    if self.navigation:candidates=[p for p in candidates if self.navigation.passable(p)]
                     best=min((counts[pos] for pos in candidates),default=counts[here])
                     if best<counts[here]:
                         choices=[pos for pos in candidates if counts[pos]==best]
@@ -421,7 +465,15 @@ class GenesisWorld:
 
     def _movement_plan(self,rules):
         """Preselect one due movement for each controlled actor; keep all other effects."""
-        chosen={};scores={};due_types=set()
+        chosen={};scores={};due_types=set();unreachable={};unreachable_scores={}
+        # One bounded distance search per actor/type per tick, reused across
+        # every approach candidate of that actor. Immutable terrain, snapshot positions.
+        nav_radii={}
+        if self.navigation:
+            for r in rules:
+                if r["actor"] in self._mind_types and movement_choice(r) and any(e["op"]=="approach" for e in r["effects"]):
+                    nav_radii[r["actor"]]=max(nav_radii.get(r["actor"],0),r["radius"])
+        distances={}
         stamp=self.day*24+self.hour
         positions=Counter((e["type"],e["x"],e["y"]) for e in self.entities.values())
         for r in rules:
@@ -432,17 +484,34 @@ class GenesisWorld:
                 if not self._holds(r["conditions"],"actor",a) or self._roll(n,r["id"],1000)>=r["chance"]:continue
                 mind=self._minds[n];b=None;best=None
                 if r["target"]:
+                    routed=bool(self.navigation and any(f["op"]=="approach" for f in r["effects"]))
+                    if routed and n not in distances:
+                        distances[n]=self.navigation.search((a["x"],a["y"]),nav_radii[a["type"]])[0]
+                    blocked=None;blocked_order=None
                     for m,e in self.entities.items():
                         if m==n or e["type"]!=r["target"]:continue
                         distance=abs(e["x"]-a["x"])+abs(e["y"]-a["y"])
                         if distance>r["radius"] or not self._holds(r["conditions"],"target",e):continue
+                        if routed:
+                            route_distance=distances[n].get((e["x"],e["y"]))
+                            if route_distance is None or route_distance>r["radius"]:
+                                order=target_order(self.seed,n,mind,r,m,distance)
+                                if blocked_order is None or order<blocked_order:blocked_order=order;blocked=m
+                                continue
+                            distance=route_distance
                         # An arrived agent can stay at its authored destination.
                         order=target_order(self.seed,n,mind,r,m,distance)
                         if best is None or order<best:best=order;b=e
-                    if b is None:continue
+                    if b is None:
+                        if blocked is not None:
+                            score=preference(self.seed,mind,r,blocked,self.hour)
+                            if n not in unreachable_scores or score>unreachable_scores[n]:
+                                unreachable_scores[n]=score;unreachable[n]=(r["id"],blocked)
+                        continue
                 if all(f["op"]=="disperse" for f in r["effects"]):
                     x,y=a["x"],a["y"];kind=a["type"];here=positions[kind,x,y]
                     if here<2 or not any(positions[(kind,*self._position(x+dx,y+dy))]<here
+                                         and (not self.navigation or self.navigation.passable((x+dx,y+dy)))
                                          for dx,dy in ((0,1),(0,-1),(1,0),(-1,0))):continue
                 target=b["id"] if b else 0
                 score=preference(self.seed,mind,r,target,self.hour)
@@ -452,7 +521,7 @@ class GenesisWorld:
         # due hour without any eligible movement explicitly reports idle.
         for n,a in self.entities.items():
             if a["type"] not in due_types or n not in self._minds:continue
-            r=chosen.get(n)
+            r=chosen.get(n) or unreachable.get(n)
             self._minds[n]["goal"]={"rule":r[0],"target":r[1],"status":"blocked","stamp":stamp} if r else idle_goal(stamp)
         return chosen
 
@@ -496,7 +565,11 @@ class GenesisWorld:
                     if b is None: continue
                 origin=(a["x"],a["y"]) if controlled else None
                 self._apply(r,a,b);occupied.add((n,r["priority"]))
-                if controlled:self._minds[n]["goal"]["status"]="moved" if origin!=(a["x"],a["y"]) else "stationary"
+                if controlled:
+                    status="moved" if origin!=(a["x"],a["y"]) else "stationary"
+                    if (self.navigation and status=="stationary" and b and any(f["op"]=="approach" for f in r["effects"])
+                        and (a["x"],a["y"])!=(b["x"],b["y"])):status="blocked"
+                    self._minds[n]["goal"]["status"]=status
                 for effect in r["effects"]:
                     if effect["op"]=="convert":converted.add(n if effect["side"]=="actor" else b["id"])
         self._trim()
@@ -516,6 +589,8 @@ class GenesisWorld:
     def _advance_batch(self,steps,budget_days,tick):
         if budget_days*self._spec["capacity"]**2*max(1,interaction_work(self._spec))>MAX_WORK*4:
             raise ValueError("Advance work budget exceeded; use smaller batches")
+        if budget_days*self._nav_work>MAX_NAV_WORK*4:
+            raise ValueError("Navigation batch work budget exceeded; use smaller batches")
         # Copy mutable state; failed batches must not partially advance the clock.
         old=(self.day,self.hour,self.next_id,self.next_event,deepcopy(self.entities),deepcopy(self.events),deepcopy(self._minds))
         active,state_changes=Counter(),Counter()
@@ -557,6 +632,17 @@ class GenesisWorld:
         if n not in self._minds:raise ValueError("Entity has no autonomous mind")
         mind=deepcopy(self._minds[n]);mind["routine"]=routine(mind,self.hour)
         mind["attributes"]=deepcopy(self.entities[n]["attrs"])
+        if self.navigation:
+            g=mind["goal"];a=self.entities[n];b=self.entities.get(g["target"]);r=self._rules_by_id.get(g["rule"])
+            route={"status":"no destination","cells":[]}
+            if b and r and r["actor"]==a["type"] and r["target"]==b["type"] and any(f["op"]=="approach" for f in r["effects"]):
+                if not self._holds(r["conditions"],"actor",a) or not self._holds(r["conditions"],"target",b):
+                    route={"status":"conditions no longer met","cells":[]}
+                else:
+                    path=self.navigation.route((a["x"],a["y"]),(b["x"],b["y"]),r["radius"])
+                    route={"status":"arrived" if len(path)==1 else "reachable" if path else "blocked",
+                           "cells":[list(p) for p in path]}
+            mind["route"]=route
         return mind
 
     def recent_activities(self,limit=32):
@@ -594,13 +680,13 @@ class GenesisWorld:
 
     @classmethod
     def restore(cls,snapshot):
-        if not isinstance(snapshot,dict) or snapshot.get("format") not in ("evercore-genesis-1","evercore-genesis-2","evercore-genesis-3","evercore-genesis-4"):raise ValueError("Unknown Genesis save format")
+        if not isinstance(snapshot,dict) or snapshot.get("format") not in ("evercore-genesis-1","evercore-genesis-2","evercore-genesis-3","evercore-genesis-4","evercore-genesis-5"):raise ValueError("Unknown Genesis save format")
         hourly=snapshot["format"]!="evercore-genesis-1"
-        agents=snapshot["format"] in ("evercore-genesis-3","evercore-genesis-4")
-        minds=snapshot["format"]=="evercore-genesis-4"
+        agents=snapshot["format"] in ("evercore-genesis-3","evercore-genesis-4","evercore-genesis-5")
+        minds=snapshot["format"] in ("evercore-genesis-4","evercore-genesis-5")
         shape(snapshot,"format spec seed day next_id next_event entities events"+(" hour" if hourly else "")+(" minds" if minds else ""),"snapshot")
         w=cls(snapshot["spec"],snapshot["seed"])
-        if hourly!=w.hourly or agents!=w.living_agents or minds!=w.autonomous:raise ValueError("Clock/save format mismatch")
+        if snapshot["format"]!=f"evercore-genesis-{w._spec['schema']}" or hourly!=w.hourly or agents!=w.living_agents or minds!=w.autonomous:raise ValueError("Clock/save format mismatch")
         w.day=number(snapshot["day"],0,MAX_DAY,"day")
         if hourly:w.hour=number(snapshot["hour"],0,0 if w.day==MAX_DAY else 23,"hour")
         w.next_id=number(snapshot["next_id"],1,2**63-1,"next entity")
@@ -610,6 +696,7 @@ class GenesisWorld:
             shape(e,"id type x y attrs last","entity"); n=number(e["id"],1,w.next_id-1,"id")
             if not isinstance(e["type"],str) or e["type"] not in w._types:raise ValueError("Unknown entity")
             number(e["x"],0,w._spec["width"]-1,"x");number(e["y"],0,w._spec["height"]-1,"y")
+            if w.navigation and not w.navigation.passable((e["x"],e["y"])):raise ValueError("Entity occupies blocked terrain")
             fields={a["id"]:a for a in w._types[e["type"]]["attributes"]}
             if not isinstance(e["attrs"],dict) or set(e["attrs"])!=set(fields):raise ValueError("Invalid attributes")
             for k,a in fields.items():number(e["attrs"][k],a["min"],a["max"],k)

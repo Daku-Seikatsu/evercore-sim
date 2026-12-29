@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add opt-in Genesis schema 5 Intelligent Navigation: deterministic seeded editable terrain, impassable cells, road-first equal-length cardinal routing within authored approach range, reachable alternative destinations, blocked status, bounded route previews and observed-step animation. Keep schema 1–4 replay unchanged, preserve resource and non-movement semantics, and enforce separate navigation work limits for validation, advance, trial and lab.
+
 - Add opt-in Genesis schema 4 Autonomous Minds: deterministic persistent personalities, staggered preference rhythms, individual priority-respecting movement goals, bounded real-event memories and contact affinity, and read-only per-entity profile inspection. Preserve authored non-movement effects and older save formats; validate snapshots and account for planning work within existing budgets.
 
 - Refine Living Agents presentation with distinct type-colored fictional guard uniforms, event-based attack/reaction/gesture poses, non-overlapping bounded speech labels, shared within-cell display slots, and actual resource/aid interaction highlights. Diversify deterministic dialogue using recorded attributes and pair-specific retained contact counts, without modifying simulation rules or save formats.
