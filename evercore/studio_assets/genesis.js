@@ -7,8 +7,8 @@ async function api(op,fields={}){const res=await fetch("/api",{method:"POST",hea
 const pack=()=>JSON.parse($("pack").value),seed=()=>Number($("seed").value);
 function notice(text){$("error").textContent=text}
 function refreshClockEditor(){
- try{const p=pack();$("living-clock").disabled=p.schema!==1}
- catch{$("living-clock").disabled=true}
+ try{const p=pack();$("living-clock").disabled=p.schema!==1;$("living-agents").disabled=![1,2].includes(p.schema)}
+ catch{$("living-clock").disabled=true;$("living-agents").disabled=true}
 }
 function invalidateContractEvidence(){
  $("architect-details").hidden=true;
@@ -19,7 +19,7 @@ function editPack(){const p=pack(),root=$("editor");root.replaceChildren();
  function actionButton(title,fn){const b=node("button",title);b.type="button";b.onclick=fn;return b}
  const top=node("div",undefined,"fields");for(const k of ["name","width","height","capacity"])field(top,k,p,k);root.append(top);
  function field(parent,title,obj,k){const label=node("label",title),input=node("input");input.value=obj[k];if(typeof obj[k]==="number")input.type="number";input.addEventListener("change",()=>{obj[k]=input.type==="number"?Number(input.value):input.value;$("pack").value=JSON.stringify(p,null,2)});label.append(input);parent.append(label)}
- if(p.schema===2&&p.clock){
+ if(p.schema>=2&&p.clock){
   const section=node("details");section.append(node("summary","Living clock schedules"),node("p","Movement windows may wrap midnight. Unscheduled rules run at midnight on their original day interval. Use rule IDs from Behavior rules."));
   for(const [key,title,defaults] of [["movement","Hourly movement",{rule:p.rules[0]?.id||"",hours:2,start:0,end:23}],["daily","Daily hour override",{rule:p.rules[0]?.id||"",hour:12}]]){
    const detail=node("fieldset");detail.append(node("legend",title));
@@ -27,6 +27,11 @@ function editPack(){const p=pack(),root=$("editor");root.replaceChildren();
     row.append(actionButton("Remove schedule",()=>{p.clock[key].splice(index,1);update()}));detail.append(row)});
    detail.append(actionButton("Add schedule",()=>{p.clock[key].push({...defaults});update()}));section.append(detail);
   }root.append(section);
+ }
+ if(p.schema===3&&Array.isArray(p.activities)){
+  const section=node("details");section.append(node("summary","Living Agents interactions"),node("p","Each tag must match an actual single-effect rule. Hours 0 keeps the original daily schedule. Review kind, hours and active window."));
+  p.activities.forEach((record,index)=>{const row=node("div",undefined,"fields");for(const k of Object.keys(record))field(row,k,record,k);row.append(actionButton("Remove interaction",()=>{p.activities.splice(index,1);update()}));section.append(row)});
+  section.append(actionButton("Add interaction",()=>{p.activities.push({rule:"",kind:"conversation",hours:0,start:0,end:23});update()}));root.append(section);
  }
  for(const [name,items] of [["Entity types",p.types],["Initial groups",p.groups],["Behavior rules",p.rules]]){
   const section=node("details");section.append(node("summary",name));
@@ -68,7 +73,7 @@ let mapFocus=null;
 // Animation is browser-only. Never fabricate a movement rule, persist a
 // fractional coordinate, or replay an unseen sequence of engine actions.
 const MOTION_MS=760, FRAME_MS=1000/30;
-let mapMotion=new Map(),mapFrame=0,lastMapFrame=-Infinity;
+let mapMotion=new Map(),mapCues=[],mapFrame=0,lastMapFrame=-Infinity;
 function motionSample(e,motions,now){
  const m=motions.get(e.id);
  if(!m)return {x:e.x,y:e.y,progress:1,moving:false,facing:1,distance:0};
@@ -93,6 +98,62 @@ function nextMotion(previous,current,motions,now,enabled=true){
  }
  return result;
 }
+
+// Cues are a bounded playback of newly observed, recorded interactions, not an
+// additional simulation. A reload or skipped clock cannot replay old effects.
+function nextActivityCues(previous,current,existing,now,enabled=true){
+ if(!enabled||!previous||!Array.isArray(current.activities)||String(current.map_seed)!==String(previous.map_seed)||clockStamp(current)<clockStamp(previous))return [];
+ const active=existing.filter(c=>now<c.start+c.duration);
+ if(clockStamp(current)===clockStamp(previous))return active;
+ const fresh=current.activities.filter(a=>a.id>previous.summary.events&&a.id<=current.summary.events);
+ // Reserve one cue per kind before filling the bounded queue with newer events.
+ const latest=fresh.slice().reverse(),chosen=[],kinds=new Set();
+ for(const a of latest)if(!kinds.has(a.kind)){kinds.add(a.kind);chosen.push(a)}
+ for(const a of latest)if(chosen.length<8&&!chosen.includes(a))chosen.push(a);
+ const added=chosen.map(a=>({activity:a,start:now,duration:a.kind==="conversation"?2100:950}));
+ return [...added,...active].slice(0,12);
+}
+function drawActivityCues(ctx,project,s,W,H,cues,now){
+ const visible=cues.filter(c=>now>=c.start&&now<c.start+c.duration);
+ const locate=e=>{const [x,y]=project(e.x+.5,e.y+.5);return [x,y-Math.max(5,s*.70)]};
+ const colors={combat:"#ffc15e",conversation:"#d7ecff",exchange:"#f0d17f",aid:"#8ff0bd",recovery:"#8ff0bd",conversion:"#d8bcff",production:"#f0d17f"};
+ function bubble(x,y,message,color){
+  if(x<-20||x>W+20||y<-20||y>H+20)return;
+  ctx.font="bold 12px sans-serif";const text=message.length>38?message.slice(0,35)+"…":message;
+  const width=ctx.measureText(text).width+14,bx=Math.max(3,Math.min(W-width-3,x-width/2)),by=Math.max(4,Math.min(H-24,y-25));
+  ctx.fillStyle="#102622";ctx.fillRect(bx,by,width,20);
+  ctx.strokeStyle=color;ctx.lineWidth=1;ctx.strokeRect(bx,by,width,20);
+  ctx.fillStyle=color;ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(text,bx+width/2,by+10);
+ }
+ ctx.save();
+ let conversations=0;
+ for(const cue of visible){
+  const a=cue.activity,t=(now-cue.start)/cue.duration,color=colors[a.kind];
+  if(!color||!a.source)continue;
+  const [x,y]=locate(a.source),[tx,ty]=locate(a.destination||a.source);
+  ctx.globalAlpha=Math.min(1,(1-t)*3);
+  if(a.kind==="conversation"){
+   if(++conversations>2)continue;
+   const second=t>=.48,line=a.dialogue[second?1:0],person=second?a.target:a.actor;
+   if(line&&person){const [sx,sy]=locate(person);bubble(sx,sy,line.text,color)}
+   continue;
+  }
+  if(a.kind==="combat"||a.kind==="exchange"){
+   const u=Math.min(1,t*2.2),px=x+(tx-x)*u,py=y+(ty-y)*u;
+   if(a.kind==="combat"&&t<.62){
+    const back=Math.max(0,u-.22);
+    strokeLine(ctx,[[x+(tx-x)*back,y+(ty-y)*back],[px,py]],color,Math.max(2,s*.09));
+    ellipse(ctx,x,y,Math.max(2,s*.16)*(1-t),Math.max(2,s*.13)*(1-t),"#fff0bc");
+   }
+   if(a.kind==="exchange"&&t<.65)ellipse(ctx,px,py,Math.max(3,s*.13),Math.max(3,s*.13),color);
+  }
+  const radius=Math.max(6,s*.30)*(1+t);
+  ctx.beginPath();ctx.arc(tx,ty,radius,0,Math.PI*2);ctx.lineWidth=2;ctx.strokeStyle=color;ctx.stroke();
+  if(t>.15){const label=a.kind==="combat"?"−"+a.amount+" health":a.kind==="conversion"?"Changed":a.kind==="exchange"?"↔ "+a.amount+" "+a.attribute:"+"+a.amount+" "+a.attribute;bubble(tx,ty-t*12,label,color)}
+ }
+ ctx.restore();
+}
+
 function gaitPose(role,pose){
  const facing=pose?.facing??1;
  if(!pose?.moving)return {facing,stride:0,liftA:0,liftB:0,bob:0,arm:0};
@@ -463,7 +524,7 @@ function groundLayer(terrain,W,H,nx,ny,scale,th,tw,cx,cy,p){
  }
  groundCache={terrain,W,H,scale,cx,cy,canvas,scenery};return groundCache;
 }
-function isoMap(ctx,w,zoom,focus,override="auto",motions=new Map(),now=0){
+function isoMap(ctx,w,zoom,focus,override="auto",motions=new Map(),now=0,cues=[]){
  const {width:W,height:H}=ctx.canvas,nx=w.spec.width,ny=w.spec.height;
  const scale=Math.min((W-56)/(nx+ny),(H-106)/((nx+ny)*.51))*zoom,tw=2*scale,th=scale*1.02;
  const cx=focus?.x??nx/2,cy=focus?.y??ny/2;
@@ -553,9 +614,10 @@ function isoMap(ctx,w,zoom,focus,override="auto",motions=new Map(),now=0){
   if(night||dusk){ctx.fillStyle=night?"#121c462e":"#bd784817";ctx.fillRect(0,0,W,H)}
  }
  for(const [x,y,count] of badges)countBadge(ctx,x,y,count,s);
+ drawActivityCues(ctx,p,s,W,H,cues,now);
 }
 function motionEnabled(){return $("map-motion").value==="smooth"}
-function motionActive(now){return [...mapMotion.values()].some(m=>now<m.start+MOTION_MS)}
+function motionActive(now){return [...mapMotion.values()].some(m=>now<m.start+MOTION_MS)||mapCues.some(c=>now<c.start+c.duration)}
 function stopMapFrame(){if(mapFrame)cancelAnimationFrame(mapFrame);mapFrame=0}
 function scheduleMapFrame(now){
  if(!mapFrame&&!document.hidden&&motionEnabled()&&$("map-view").value==="iso"&&motionActive(now))
@@ -576,7 +638,7 @@ function drawMap(w){
 function paintMap(w,now){
  const canvas=$("map"),ctx=canvas.getContext("2d"),width=canvas.width,height=canvas.height;
  ctx.clearRect(0,0,width,height);
- if($("map-view").value==="iso"){isoMap(ctx,w,Number($("map-zoom").value),mapFocus,$("map-theme").value,motionEnabled()?mapMotion:new Map(),now);return}
+ if($("map-view").value==="iso"){isoMap(ctx,w,Number($("map-zoom").value),mapFocus,$("map-theme").value,motionEnabled()?mapMotion:new Map(),now,motionEnabled()?mapCues:[]);return}
  const dx=width/w.spec.width,dy=height/w.spec.height;
  ctx.fillStyle="#0b1713";ctx.fillRect(0,0,width,height);ctx.strokeStyle="#263b31";ctx.lineWidth=1;
  for(let x=0;x<=w.spec.width;x++){ctx.beginPath();ctx.moveTo(x*dx,0);ctx.lineTo(x*dx,height);ctx.stroke()}
@@ -588,22 +650,25 @@ function paintMap(w,now){
 
 function clockText(stamp){return "Day "+stamp.day+(Number.isInteger(stamp.hour)?" · "+String(stamp.hour).padStart(2,"0")+":00":"")}
 function scheduleText(spec,r){
- if(spec.schema!==2)return "every "+r.interval+" day(s)";
+ if(spec.schema<2)return "every "+r.interval+" day(s)";
+ const activity=spec.activities?.find(a=>a.rule===r.id);
+ if(activity?.hours)return activity.kind+" · every "+activity.hours+"h · "+String(activity.start).padStart(2,"0")+":00–"+String(activity.end).padStart(2,"0")+":00";
  const moving=spec.clock.movement.find(s=>s.rule===r.id);
  if(moving)return "every "+moving.hours+"h · "+String(moving.start).padStart(2,"0")+":00–"+String(moving.end).padStart(2,"0")+":00";
  const hour=spec.clock.daily.find(s=>s.rule===r.id)?.hour??0;
- return "every "+r.interval+" day(s) at "+String(hour).padStart(2,"0")+":00";
+ return (activity?activity.kind+" · ":"")+"every "+r.interval+" day(s) at "+String(hour).padStart(2,"0")+":00";
 }
 function render(s){const previous=state;state=s;$("connection").textContent="Connected";$("author").hidden=!!s.world;$("dashboard").hidden=!s.world;
  if(s.job){const signature=JSON.stringify(s.job);
  if(signature!==lastJob){lastJob=signature;$("lab-summary").hidden=true;if(s.job.status==="pending")$("result").textContent="Working locally…";else if(s.job.status==="error"){if(["requirements","architect"].includes(s.job.op))$("architect-status").textContent=s.job.error;else $("result").textContent=s.job.error;}
  else {const r=s.job.result;if(["requirements","architect"].includes(s.job.op)){renderArchitect(s.job.op,r);$("result").textContent=""}else if(s.job.op==="lab"){renderLab(r);$("result").textContent="Multi-seed lab completed."}else {if(r.pack){$("pack").value=JSON.stringify(r.pack,null,2);$("editor").replaceChildren();if(r.backend==="native"&&typeof r.source==="string")$("prompt").value=r.source}$("result").textContent=JSON.stringify(r.pack?{...r,source:undefined,pack:"Pack available above"}:r,null,2)}}}}
- if(!s.world){refreshClockEditor();mapMotion.clear();stopMapFrame();return}const w=s.world;
+ if(!s.world){refreshClockEditor();mapMotion.clear();mapCues=[];stopMapFrame();return}const w=s.world;
  const hourly=Number.isInteger(w.summary.hour);
  $("title").textContent=w.summary.name;$("day").textContent=clockText(w.summary)+(s.running?" · Running":" · Paused");
  $("step-hour").disabled=!hourly;$("clock-speed").disabled=!hourly;$("clock-speed").value=String(s.speed??1);
  if(displayedRevision===s.revision)return;
  mapMotion=nextMotion(previous?.world,w,mapMotion,performance.now(),motionEnabled()&&s.revision>displayedRevision&&!document.hidden);
+ mapCues=nextActivityCues(previous?.world,w,mapCues,performance.now(),motionEnabled()&&s.revision>displayedRevision&&!document.hidden);
  displayedRevision=s.revision;
  const metrics=$("metrics");metrics.replaceChildren();for(const t of w.spec.types){const m=node("div",undefined,"metric");m.append(node("strong",w.summary.counts[t.id]||0),node("span",t.label));metrics.append(m)}
  const types=JSON.stringify(w.spec.types.map(x=>[x.id,x.label]));if(types!==filterTypes){filterTypes=types;$("filter").replaceChildren(new Option("All types",""),...w.spec.types.map(t=>new Option(t.label,t.id)));$("appearance-type").replaceChildren(...w.spec.types.map(t=>new Option(t.label,t.id)))}
@@ -618,7 +683,17 @@ function render(s){const previous=state;state=s;$("connection").textContent="Con
  refreshAppearance(w);
  $("events").replaceChildren(...w.events.slice().reverse().map(e=>node("p",clockText(e)+" · "+e.label+" · #"+e.actor+(e.target?" → #"+e.target:"")+" · event "+e.id+(e.parents.length?" ← "+e.parents.join(", "):""),"rule")));
  $("rules").replaceChildren(...w.spec.rules.map(r=>node("div",r.label+" · "+r.actor+(r.target?" → "+r.target:"")+" · priority "+r.priority+" · "+scheduleText(w.spec,r),"rule")));
- renderEntities();if(s.error)notice(s.error);
+ renderActivities(w);renderEntities();if(s.error)notice(s.error);
+}
+function renderActivities(w){
+ $("interaction-panel").hidden=!Array.isArray(w.activities);
+ if(!Array.isArray(w.activities))return;
+ const rows=w.activities.slice().reverse().map(a=>{
+  const item=node("div",undefined,"rule");item.append(node("strong",clockText(a)+" · "+a.detail));
+  for(const line of a.dialogue)item.append(node("p",line.label+" #"+line.speaker+": "+line.text));
+  return item;
+ });
+ $("interactions").replaceChildren(...(rows.length?rows:[node("p","No recorded interactions yet. Advance the clock to run eligible rules.")]));
 }
 function refreshAppearance(w){
  const mobile=movementTypes(w.spec);
@@ -643,7 +718,8 @@ function detail(){
  $("entity-activity").hidden=!e;
  if(!e)return;
  const recent=state.world.events.filter(event=>event.actor===e.id||event.target===e.id).slice(-6).reverse();
- const items=recent.map(event=>node("li",clockText(event)+" · "+event.label));
+ const activities=new Map((state.world.activities||[]).map(a=>[a.id,a]));
+ const items=recent.map(event=>{const a=activities.get(event.id),item=node("li",clockText(event)+" · "+(a?.detail||event.label));if(a)for(const line of a.dialogue)item.append(node("p",line.label+" #"+line.speaker+": "+line.text));return item});
  if(!items.length)items.push(node("li","No matching event in the recent chronicle."));
  $("entity-activity-list").replaceChildren(...items);
 }
@@ -658,6 +734,10 @@ bind("load-starter",()=>{$("prompt").value=$("starter").value;});
 bind("generate",async()=>render(await api("generate",{prompt:$("prompt").value,backend:$("backend").value,model:$("model").value,seed:seed(),clock:$("clock-mode").value})));
 bind("requirements",async()=>{$("architect-status").textContent="Extracting locally…";$("architect-details").hidden=true;render(await api("requirements",{prompt:$("prompt").value,model:$("model").value,seed:seed()}))});
 bind("architect",async()=>{const contract=JSON.parse($("contract").value);$("architect-status").textContent="Compiling and verifying locally…";$("architect-details").hidden=true;render(await api("architect",{prompt:$("prompt").value,contract,model:$("model").value,seed:seed()}))});
+bind("living-agents",async()=>{
+ const r=await api("living_agents",{pack:pack(),hours:2});$("pack").value=JSON.stringify(r.pack,null,2);editPack();
+ refreshClockEditor();invalidateContractEvidence();$("lab-summary").hidden=true;$("result").textContent="Living Agents enabled. Review the activity tags and hourly schedules, then validate and trial before creating.";
+});
 bind("living-clock",async()=>{
  const r=await api("living_clock",{pack:pack(),hours:2});$("pack").value=JSON.stringify(r.pack,null,2);editPack();
  refreshClockEditor();invalidateContractEvidence();$("lab-summary").hidden=true;$("result").textContent="Living clock enabled. Review the new hourly movement schedules and rerun validation/trials before creating.";
@@ -680,12 +760,12 @@ const motionPreference=matchMedia("(prefers-reduced-motion: reduce)");
 let motionOverride=false;
 function applyMotionPreference(){
  if(!motionOverride)$("map-motion").value=motionPreference.matches?"instant":"smooth";
- if(!motionEnabled())mapMotion.clear();
+ if(!motionEnabled()){mapMotion.clear();mapCues=[]}
  if(state?.world)drawMap(state.world);
 }
 $("map-motion").addEventListener("change",()=>{motionOverride=true;applyMotionPreference()});
 motionPreference.addEventListener("change",applyMotionPreference);applyMotionPreference();
-document.addEventListener("visibilitychange",()=>{if(document.hidden)stopMapFrame();else if(state?.world)drawMap(state.world)});
+document.addEventListener("visibilitychange",()=>{if(document.hidden){stopMapFrame();mapCues=[]}else if(state?.world)drawMap(state.world)});
 $("map-view").addEventListener("change",()=>{const grid=$("map-view").value==="grid";$("map-zoom").disabled=grid;$("map-focus").disabled=grid;$("map-theme").disabled=grid;$("map-motion").disabled=grid;if(state?.world)drawMap(state.world)});
 $("map-zoom").addEventListener("change",()=>{if($("map-zoom").value==="1")mapFocus=null;if(state?.world)drawMap(state.world)});
 $("map-focus").addEventListener("click",()=>{const e=state?.world?.entities.find(x=>x.id===selected);if(!e){notice("Select an entity first.");return}mapFocus={x:e.x+.5,y:e.y+.5};$("map-view").value="iso";$("map-zoom").value="3";drawMap(state.world)});

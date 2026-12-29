@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- Introduce opt-in Genesis schema 2 with a deterministic 24-hour clock, configurable bounded pure-movement schedules, daily hour overrides, hourly saves/replay, and Studio step/speed/time-of-day controls. New Studio generations offer the living clock by default with fresh trial evidence; existing daily packs/saves and model acceptance retain their original format and semantics.
+- Add opt-in Genesis schema 3 Living Agents with bounded typed interactions and hourly schedules for simple fictional combat, aid, recovery and conversation; preserve daily stock transfers, conversions, production and mixed effects. Record participant evidence, validate restored interactions, animate only observed actions, and provide factual templated conversation history without Ollama. New built-in starter packs contain scenario-appropriate interaction and destination rules; old packs and saves retain their mechanics.
+
+- Introduce opt-in Genesis schema 2 with a deterministic 24-hour clock, configurable bounded pure-movement schedules, daily hour overrides, hourly saves/replay, and Studio step/speed/time-of-day controls. Studio generations offer the living clock with fresh trial evidence; existing daily packs/saves and model acceptance retain their original format and semantics.
 - Correct the animation browser smoke wait to use bounded direct evaluation under the unchanged strict CSP.
 
 - Animate Genesis isometric entities between observed simulation positions with bounded, role-specific walking/shambling/robot/animal poses, direction, smooth retargeting, and reduced-motion controls. Cache terrain drawing; keep tactical and saved coordinates authoritative.

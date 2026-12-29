@@ -7,7 +7,7 @@ import tempfile
 import threading
 import time
 from unittest.mock import patch
-from evercore.genesis_planner import apocalypse, entity, group, rule, effect
+from evercore.genesis_planner import apocalypse, entity, attr, group, rule, effect
 from evercore.genesis_studio import GenesisStudio
 from evercore.studio import make_server
 
@@ -34,7 +34,7 @@ def main():
                         violations.extend(report["violations"])
                     scan("Genesis creator desktop")
                     expect(page.locator("#backend")).to_have_value("native")
-                    expect(page.locator("#clock-mode")).to_have_value("living")
+                    expect(page.locator("#clock-mode")).to_have_value("agents")
                     expect(page.locator("#model")).not_to_be_visible()
                     # A default built-in generation must not call Ollama.
                     with patch("evercore.genesis_planner.OllamaPlanner",side_effect=AssertionError("Unexpected model")):
@@ -42,8 +42,9 @@ def main():
                         expect(page.locator("#pack")).not_to_have_value("",timeout=15000)
                         expect(page.locator("#prompt")).to_have_value(re.compile(r"World: World War VI"))
                         expect(page.locator("#result")).to_contain_text('"backend": "native"')
-                        assert page.evaluate("() => JSON.parse($('pack').value).schema") == 2
+                        assert page.evaluate("() => JSON.parse($('pack').value).schema") == 3
                         assert page.evaluate("() => JSON.parse($('pack').value).clock.movement.length") > 0
+                        assert page.evaluate("() => JSON.parse($('pack').value).activities.some(a=>a.kind==='combat')")
                     page.locator("#prompt").fill("Create an arbitrary unsupported universe")
                     page.get_by_role("button",name="Generate mechanics").click()
                     expect(page.locator("#result")).to_contain_text("Line 1:",timeout=15000)
@@ -283,6 +284,50 @@ def main():
                             assert not errors2,errors2
                             page2.close()
                         finally:server2.shutdown();thread2.join()
+                    # Real effects and dialogue on a separate opt-in schema-3 world.
+                    agents=GenesisStudio(Path(d)/"agents.db")
+                    with make_server(agents,0,genesis=True) as server3:
+                        thread3=threading.Thread(target=server3.serve_forever,daemon=True);thread3.start()
+                        try:
+                            page3=browser.new_page(viewport={"width":1200,"height":900})
+                            errors3=[];page3.on("pageerror",lambda e:errors3.append(str(e)))
+                            page3.goto(f"http://127.0.0.1:{server3.server_port}/")
+                            encounter={"schema":1,"name":"Fictional interaction","width":8,"height":8,"capacity":8,
+                                       "types":[entity("guard","Guard",attr("health",50)),entity("visitor","Visitor",attr("health",5))],
+                                       "groups":[group("guard",1,2,2),group("visitor",1,3,2)],
+                                       "rules":[rule("hit","Abstract hit","guard",[effect("add","health",-8,side="target")],target="visitor",radius=1),
+                                                rule("talk","Conversation","guard",[effect("emit")],target="visitor",radius=1)]}
+                            page3.locator("#pack").fill(json.dumps(encounter))
+                            page3.locator("#living-agents").click()
+                            expect(page3.locator("#result")).to_contain_text("Living Agents enabled")
+                            expect(page3.locator("#editor")).to_contain_text("Living Agents interactions")
+                            page3.get_by_role("button",name="Create world").click()
+                            expect(page3.locator("#interactions")).to_contain_text("No recorded interactions yet")
+                            page3.get_by_role("button",name="+1 hour").click()
+                            expect(page3.locator("#interactions")).to_contain_text("−5 health")
+                            assert page3.evaluate("() => state.world.entities[1].attrs.health===0")
+                            assert page3.evaluate("() => mapCues.some(c=>c.activity.kind==='combat'&&c.activity.amount===5)")
+                            # Check genuine rendered pixels using the same recorded
+                            # event and precise simulated cue time, not a mock animation.
+                            assert page3.evaluate("""() => {
+                                const canvas=document.createElement('canvas');canvas.width=960;canvas.height=720;
+                                const ctx=canvas.getContext('2d'),w=state.world,a=w.activities[0];
+                                isoMap(ctx,w,1,null,'auto',new Map(),300,[]);const plain=canvas.toDataURL();
+                                isoMap(ctx,w,1,null,'auto',new Map(),300,[{activity:a,start:0,duration:950}]);
+                                return plain!==canvas.toDataURL();
+                            }""")
+                            page3.get_by_role("button",name="+1 hour").click()
+                            expect(page3.locator("#interactions")).to_contain_text("My health: 50.")
+                            expect(page3.locator("#interactions")).to_contain_text("My health: 0.")
+                            assert page3.evaluate("() => mapCues.some(c=>c.activity.kind==='conversation')")
+                            page3.locator("#entities button").first.click()
+                            expect(page3.locator("#entity-activity-list")).to_contain_text("My health: 0.")
+                            page3.reload()
+                            expect(page3.locator("#interactions")).to_contain_text("My health: 0.")
+                            assert page3.evaluate("() => mapCues.length===0")
+                            assert not errors3,errors3
+                            page3.close()
+                        finally:server3.shutdown();thread3.join()
                     browser.close()
             finally:server.shutdown();thread.join()
     assert not violations,violations

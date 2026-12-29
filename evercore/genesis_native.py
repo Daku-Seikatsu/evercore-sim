@@ -173,9 +173,9 @@ def compile_native(prompt):
 
 WAR = """World: World War VI - The Last Nations
 Map: 24x24
-Capacity: 96
-Type: aurora_soldier | Aurora soldier | supplies=8[0..20], morale=80[0..100]
-Type: ember_soldier | Ember soldier | supplies=8[0..20], morale=80[0..100]
+Capacity: 64
+Type: aurora_soldier | Aurora soldier | supplies=8[0..20], health=80[0..100]
+Type: ember_soldier | Ember soldier | supplies=8[0..20], health=80[0..100]
 Type: civilian | Civilian | health=70[0..100]
 Type: refugee | Refugee | health=55[0..100]
 Type: medic | Medic
@@ -197,25 +197,28 @@ Place: 1 shelter at 4,5
 Place: 1 shelter at 4,18
 Place: 1 shelter at 19,5
 Place: 1 shelter at 19,18
-Rule: aurora_soldier near ember_soldier within 2 | add morale -5; add target morale -5 | priority 100
+Rule: aurora_soldier near ember_soldier within 3 | add target health -8 | priority 100 | when actor.health > 35 and target.health > 0
+Rule: ember_soldier near aurora_soldier within 3 | add target health -8 | priority 100 | when actor.health > 35 and target.health > 0
 Rule: civilian near aurora_soldier within 2 | become refugee | priority 90
 Rule: civilian near ember_soldier within 2 | become refugee | priority 90
 Rule: aurora_soldier near supply_cache within 2 | take 4 supplies | priority 80 | when actor.supplies <= 12 and target.supplies >= 4
 Rule: ember_soldier near supply_cache within 2 | take 4 supplies | priority 80 | when actor.supplies <= 12 and target.supplies >= 4
-Rule: aurora_soldier near shelter within 2 | add morale 8 | priority 75 | when actor.morale <= 65
-Rule: ember_soldier near shelter within 2 | add morale 8 | priority 75 | when actor.morale <= 65
-Rule: aurora_soldier near shelter within 16 | approach | priority 60 | when actor.morale <= 40
-Rule: ember_soldier near shelter within 16 | approach | priority 60 | when actor.morale <= 40
-Rule: aurora_soldier near supply_cache within 16 | approach | priority 50 | when actor.supplies <= 5 and actor.morale > 40 and target.supplies >= 4
-Rule: ember_soldier near supply_cache within 16 | approach | priority 50 | when actor.supplies <= 5 and actor.morale > 40 and target.supplies >= 4
-Rule: aurora_soldier | wander | priority 50 | when actor.supplies > 5 and actor.morale > 40
-Rule: ember_soldier | wander | priority 50 | when actor.supplies > 5 and actor.morale > 40
+Rule: aurora_soldier near shelter within 2 | add health 8 | priority 75 | when actor.health < 90
+Rule: ember_soldier near shelter within 2 | add health 8 | priority 75 | when actor.health < 90
+Rule: aurora_soldier near shelter within 16 | approach | priority 60 | when actor.health <= 35
+Rule: ember_soldier near shelter within 16 | approach | priority 60 | when actor.health <= 35
+Rule: aurora_soldier near supply_cache within 16 | approach | priority 50 | when actor.supplies <= 5 and actor.health > 35 and target.supplies >= 4
+Rule: ember_soldier near supply_cache within 16 | approach | priority 50 | when actor.supplies <= 5 and actor.health > 35 and target.supplies >= 4
+Rule: aurora_soldier near ember_soldier within 16 | approach | priority 50 | when actor.supplies > 5 and actor.health > 35 and target.health > 0
+Rule: ember_soldier near aurora_soldier within 16 | approach | priority 50 | when actor.supplies > 5 and actor.health > 35 and target.health > 0
 Rule: civilian | wander | priority 40
 Rule: refugee near shelter within 2 | disperse | priority 40
 Rule: refugee near shelter within 16 | approach | priority 40
 Rule: refugee near shelter within 2 | add health 5 | priority 70
 Rule: medic near refugee within 2 | add target health 10 | priority 70 | when target.health < 100
-Rule: medic | wander | priority 40
+Rule: medic near refugee within 16 | approach | priority 40 | when target.health < 80
+Rule: refugee near refugee within 2 | emit | priority 30
+Rule: civilian near civilian within 2 | emit | priority 30
 Rule: aurora_soldier | add supplies -1 | priority 10
 Rule: ember_soldier | add supplies -1 | priority 10
 """
@@ -238,7 +241,7 @@ Map: 24x24
 Capacity: 64
 Type: survivor | Survivor | supplies=6[0..20]
 Type: infected | Infected civilian | progress=0[0..3]
-Type: zombie | Zombie
+Type: zombie | Zombie | health=80[0..80]
 Type: supply_cache | Supply cache | supplies=60[0..100]
 Type: shelter | Shelter
 Place: 12 survivor at 6,6 spread 3
@@ -249,11 +252,14 @@ Place: 1 supply_cache at 5,5
 Place: 1 supply_cache at 18,18
 Place: 1 shelter at 4,4
 Place: 1 shelter at 19,19
-Rule: zombie near survivor within 1 | become target infected | priority 100
+Rule: zombie near survivor within 1 | become target infected | priority 100 | when actor.health > 0
+Rule: survivor near zombie within 2 | add target health -6 | priority 85 | chance 400 | when target.health > 0
+Rule: zombie | remove | priority 98 | when actor.health <= 0
+Rule: survivor near survivor within 2 | emit | priority 70
 Rule: infected | add progress 1 | priority 95
 Rule: infected | become zombie | priority 90 | when actor.progress >= 3
 Rule: survivor near supply_cache within 2 | take 4 supplies | priority 80 | when actor.supplies <= 12 and target.supplies >= 4
-Rule: zombie near survivor within 16 | approach | priority 60
+Rule: zombie near survivor within 16 | approach | priority 60 | when actor.health > 0
 Rule: survivor near supply_cache within 16 | approach | priority 50 | when actor.supplies <= 4 and target.supplies >= 4
 Rule: survivor | wander | priority 50
 Rule: survivor | add supplies -1 | priority 10
@@ -281,7 +287,10 @@ Rule: resident near market within 2 | take 2 grain | priority 70 | when actor.gr
 Rule: farmer near market within 16 | approach | priority 50 | when actor.grain >= 6 and target.grain <= 34
 Rule: farmer near field within 16 | approach | priority 50 | when actor.grain < 6 and target.grain >= 4
 Rule: farmer | wander | priority 50
+Rule: resident near market within 16 | approach | priority 40 | when actor.grain <= 4 and target.grain >= 2
 Rule: resident | wander | priority 40
+Rule: resident near resident within 2 | emit | priority 30
+Rule: farmer near farmer within 2 | emit | priority 30
 Rule: resident | add grain -1 | priority 10
 """
 

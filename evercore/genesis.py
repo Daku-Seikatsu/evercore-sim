@@ -7,6 +7,7 @@ import hashlib
 import json
 import re
 from collections import Counter
+from .genesis_activity import activity_kind, activity_view
 
 MAX_TYPES = 16
 MAX_ENTITIES = 1024
@@ -56,6 +57,7 @@ def interaction_work(spec):
     """Worst-case quadratic scans per day, including each repeated movement."""
     clock=spec.get("clock",{})
     repeats={e["rule"]:_movement_repeats(e) for e in clock.get("movement",[])}
+    repeats.update({e["rule"]:_movement_repeats(e) for e in spec.get("activities",[]) if e["hours"]})
     scans=sum(repeats.get(r["id"],1)*(bool(r["target"])+sum(e["op"]=="disperse" for e in r["effects"]))
               for r in spec["rules"])
     # Bound repeated solo work as well in new packs, without changing schema 1.
@@ -91,12 +93,56 @@ def living_clock(spec,hours=2):
     return validate(pack)
 
 
+def living_agents(spec,hours=2):
+    """Opt-in activity metadata around real single-effect rules, never new inferred rules."""
+    number(hours,1,HOURS_PER_DAY,"movement hours")
+    pack=validate(spec)
+    if pack["schema"]==3:raise ValueError("Pack already has Living Agents; edit its schedules")
+    if pack["schema"]==1:pack=living_clock(pack,hours)
+    daily={e["rule"] for e in pack["clock"]["daily"]}
+    pack["schema"]=3
+    pack["activities"]=[]
+    for r in pack["rules"]:
+        kind=activity_kind(r)
+        if not kind:continue
+        # Only the explicitly opted-in, typed combat/aid/talk cadence changes.
+        # All stock, transformation, production and mixed rules stay daily.
+        phase={"combat":1,"conversation":2,"aid":3,"recovery":3}
+        hourly=kind in phase and r["interval"]==1 and r["id"] not in daily
+        pack["activities"].append({"rule":r["id"],"kind":kind,"hours":4 if hourly else 0,
+                                   "start":phase[kind] if hourly else 0,"end":23})
+    return validate(pack)
+
+
+def _validate_activities(spec):
+    rules={r["id"]:r for r in spec["rules"]}
+    daily={e["rule"] for e in spec["clock"]["daily"]}
+    movement={e["rule"] for e in spec["clock"]["movement"]}
+    seen=set()
+    for entry in array(spec["activities"],0,MAX_RULES):
+        shape(entry,"rule kind hours start end","activity schedule")
+        rid=ident(entry["rule"])
+        if rid in seen or rid not in rules or rid in movement:raise ValueError("Unknown or duplicate activity rule")
+        seen.add(rid)
+        kind=activity_kind(rules[rid])
+        if kind is None or entry["kind"]!=kind:raise ValueError("Activity must match a supported single-effect rule")
+        hours=number(entry["hours"],0,HOURS_PER_DAY,"activity hours")
+        number(entry["start"],0,23,"activity start hour");number(entry["end"],0,23,"activity end hour")
+        if hours:
+            if kind not in ("combat","conversation","aid","recovery") or rules[rid]["interval"]!=1 or rid in daily:
+                raise ValueError("Only explicit daily single-effect combat, recovery, aid or conversation can repeat hourly")
+        elif entry["start"]!=0 or entry["end"]!=23:
+            raise ValueError("Daily activity uses start 0 and end 23; set its daily hour in clock")
+
+
+
 def validate(spec):
     """Validate all references, domains and action semantics before execution."""
     if not isinstance(spec,dict):raise ValueError("Invalid mechanics pack fields")
     schema=spec.get("schema")
-    shape(spec,"schema name width height capacity types groups rules"+(" clock" if type(schema) is int and schema==2 else ""),"mechanics pack")
-    number(schema,1,2,"schema"); label(spec["name"])
+    extra=" clock activities" if type(schema) is int and schema==3 else " clock" if type(schema) is int and schema==2 else ""
+    shape(spec,"schema name width height capacity types groups rules"+extra,"mechanics pack")
+    number(schema,1,3,"schema"); label(spec["name"])
     for k in ("width","height"): number(spec[k],2,64,k)
     cap=number(spec["capacity"],1,MAX_ENTITIES,"capacity")
     types={}
@@ -165,7 +211,8 @@ def validate(spec):
         # Removing/converting a subject invalidates subsequent field references.
         for e in r["effects"][:-1]:
             if e["op"] in ("convert","remove"): raise ValueError("Convert/remove must be final effect")
-    if schema==2:_validate_clock(spec["clock"],spec["rules"])
+    if schema>=2:_validate_clock(spec["clock"],spec["rules"])
+    if schema==3:_validate_activities(spec)
     # Worst-case target scans per full day (including substeps) remain bounded.
     if cap*cap*interaction_work(spec)>MAX_WORK:
         raise ValueError("Target-search work budget exceeded; reduce capacity or interaction rules")
@@ -176,11 +223,15 @@ class GenesisWorld:
         self._spec=validate(spec)
         self.seed=number(seed,0,2**63-1,"seed")
         self.day=0; self.hour=0; self.next_id=1; self.next_event=1; self.entities={}; self.events=[]
-        self.hourly=self._spec["schema"]==2
+        self.hourly=self._spec["schema"]>=2
+        self.living_agents=self._spec["schema"]==3
         clock=self._spec.get("clock",{})
         self._movement={e["rule"]:e for e in clock.get("movement",[])}
         self._daily_hours={e["rule"]:e["hour"] for e in clock.get("daily",[])}
+        self._activities={e["rule"]:e for e in self._spec.get("activities",[])}
+        self._activity_hours={rid:e for rid,e in self._activities.items() if e["hours"]}
         self._rules=sorted(self._spec["rules"],key=lambda r:(-r["priority"],r["id"]))
+        self._rules_by_id={r["id"]:r for r in self._rules}
         # Bounded, transient telemetry: one counter per rule, never persisted.
         self._activity=None
         self._last_activity={"active_rules":{},"state_changes":{}}
@@ -218,7 +269,7 @@ class GenesisWorld:
         self.entities[n]={"id":n,"type":kind,"x":x,"y":y,"attrs":self._defaults(kind),"last":0}
         return self.entities[n]
 
-    def _event(self,r,actor,target,changed,parents):
+    def _event(self,r,actor,target,changed,parents,before):
         eid=self.next_event; self.next_event+=1
         if self._activity is not None:
             active,state_changes=self._activity
@@ -228,6 +279,9 @@ class GenesisWorld:
                "actor":actor["id"],"target":target["id"] if target else 0,
                "parents":sorted(set(parents)-{0}),"changes":changed}
         if self.hourly:event["hour"]=self.hour
+        if self.living_agents:
+            event["participants"]=({"actor":before[actor["id"]],"target":before[target["id"]] if target else None}
+                                   if r["id"] in self._activities else None)
         self.events.append(event)
         for n in {actor["id"],target["id"] if target else 0}|{c["id"] for c in changed}:
             if n in self.entities: self.entities[n]["last"]=eid
@@ -294,14 +348,14 @@ class GenesisWorld:
             new=self.entities.get(n)
             if new!=old: changes.append({"id":n,"before":old,"after":deepcopy(new)})
         for n in spawned: changes.append({"id":n,"before":None,"after":deepcopy(self.entities[n])})
-        if changes or emitted: self._event(r,a,b,changes,[old["last"] for old in before.values()])
+        if changes or emitted: self._event(r,a,b,changes,[old["last"] for old in before.values()],before)
 
     def _day(self):
         self.day+=1
         self._execute(r for r in self._rules if self.day%r["interval"]==0)
 
     def _hour_due(self,r):
-        movement=self._movement.get(r["id"])
+        movement=self._movement.get(r["id"]) or self._activity_hours.get(r["id"])
         if movement is not None:
             elapsed=(self.hour-movement["start"])%HOURS_PER_DAY
             return elapsed<=(movement["end"]-movement["start"])%HOURS_PER_DAY and elapsed%movement["hours"]==0
@@ -372,7 +426,7 @@ class GenesisWorld:
         return self.summary()
 
     def snapshot(self):
-        data={"format":"evercore-genesis-2" if self.hourly else "evercore-genesis-1",
+        data={"format":f"evercore-genesis-{self._spec['schema']}",
               "spec":self._spec,"seed":self.seed,"day":self.day,
               "next_id":self.next_id,"next_event":self.next_event,
               "entities":list(self.entities.values()),"events":self.events}
@@ -387,13 +441,27 @@ class GenesisWorld:
         if self.hourly:result["hour"]=self.hour
         return result
 
+    def recent_activities(self,limit=32):
+        """Bounded, detached activity views from actual retained events."""
+        number(limit,1,60,"activity limit")
+        if not self.living_agents:return []
+        result=[]
+        for event in reversed(self.events):
+            meta=self._activities.get(event["rule"])
+            if meta is None:continue
+            view=activity_view(event,self._rules_by_id[event["rule"]],meta["kind"],self._types)
+            if view is not None:result.append(view)
+            if len(result)==limit:break
+        return list(reversed(result))
+
     @classmethod
     def restore(cls,snapshot):
-        if not isinstance(snapshot,dict) or snapshot.get("format") not in ("evercore-genesis-1","evercore-genesis-2"):raise ValueError("Unknown Genesis save format")
-        hourly=snapshot["format"]=="evercore-genesis-2"
+        if not isinstance(snapshot,dict) or snapshot.get("format") not in ("evercore-genesis-1","evercore-genesis-2","evercore-genesis-3"):raise ValueError("Unknown Genesis save format")
+        hourly=snapshot["format"]!="evercore-genesis-1"
+        agents=snapshot["format"]=="evercore-genesis-3"
         shape(snapshot,"format spec seed day next_id next_event entities events"+(" hour" if hourly else ""),"snapshot")
         w=cls(snapshot["spec"],snapshot["seed"])
-        if hourly!=w.hourly:raise ValueError("Clock/save format mismatch")
+        if hourly!=w.hourly or agents!=w.living_agents:raise ValueError("Clock/save format mismatch")
         w.day=number(snapshot["day"],0,MAX_DAY,"day")
         if hourly:w.hour=number(snapshot["hour"],0,0 if w.day==MAX_DAY else 23,"hour")
         w.next_id=number(snapshot["next_id"],1,2**63-1,"next entity")
@@ -416,7 +484,7 @@ class GenesisWorld:
         events=array(snapshot["events"],0,MAX_EVENTS)
         known=set(); previous_time=0; rules={r["id"]:r["label"] for r in w._spec["rules"]}
         for i,e in enumerate(events):
-            shape(e,"id day rule label actor target parents changes"+(" hour" if hourly else ""),"event")
+            shape(e,"id day rule label actor target parents changes"+(" hour" if hourly else "")+(" participants" if agents else ""),"event")
             number(e["id"],w.next_event-len(events)+i,w.next_event-len(events)+i,"event id")
             if hourly:
                 day=number(e["day"],0,w.day,"event day");hour=number(e["hour"],0,23,"event hour")
@@ -434,6 +502,31 @@ class GenesisWorld:
                 changed.add(n)
                 for side in ("before","after"):
                     if c[side] is not None and entity(c[side])!=n:raise ValueError("Mismatched change")
+            if agents:
+                participants=e["participants"]
+                meta=w._activities.get(e["rule"])
+                if meta is None:
+                    if participants is not None:raise ValueError("Unexpected activity participants")
+                else:
+                    shape(participants,"actor target","activity participants")
+                    r=w._rules_by_id[e["rule"]]
+                    before_changes={c["id"]:c["before"] for c in e["changes"]}
+                    for side in ("actor","target"):
+                        person=participants[side]
+                        if not r[side]:
+                            if person is not None or e[side]!=0:raise ValueError("Unexpected activity target")
+                            continue
+                        if (entity(person)!=e[side] or person["type"]!=r[side] or person["last"]>=e["id"]
+                            or (person["id"] in before_changes and before_changes[person["id"]]!=person)):
+                            raise ValueError("Mismatched activity participant")
+                    a,b=participants["actor"],participants["target"]
+                    if b and (a["id"]==b["id"] or abs(a["x"]-b["x"])+abs(a["y"]-b["y"])>r["radius"]):
+                        raise ValueError("Activity participants out of range")
+                    if not w._holds(r["conditions"],"actor",a) or b and not w._holds(r["conditions"],"target",b):
+                        raise ValueError("Activity participant conditions not met")
+                    if activity_view(e,r,meta["kind"],w._types) is None:
+                        # Single-effect tagged events must record actual activity.
+                        raise ValueError("Invalid activity evidence")
         if any(e["last"] and e["last"] not in known for e in w.entities.values()):raise ValueError("Invalid last event")
         if not events and w.next_event!=1:raise ValueError("Missing event history")
         if len(events)!=min(w.next_event-1,MAX_EVENTS):raise ValueError("Invalid retained history length")

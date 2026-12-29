@@ -17,9 +17,9 @@ without any model: choose World War VI, Zombie outbreak, Farming village or
 Crystal workshop, or author custom guided rules. Select Legacy offline examples
 for the original zombie/farming presets, or Local Ollama for free-form fictional
 descriptions. Generate, inspect/modify the pack, run a trial, then create the
-world. Studio's recommended Living clock expands eligible pure movement into
-hourly schedules in the reviewed pack; switch **Simulation clock** to Original
-daily clock to generate the original format. Neither model-free mode interprets arbitrary natural-language prose.
+world. Studio defaults to **Living Agents** for new packs (typed interactions
+and movement schedules). Choose **Living clock** for movement-only hourly
+schedules, or **Original daily clock** for the original format. Neither model-free mode interprets arbitrary natural-language prose.
 The model may produce invalid or irrelevant drafts; validation and a short
 simulation trial reject invalid or inert output, not every semantic error.
 AI is used before world creation, never inside a tick.
@@ -235,7 +235,7 @@ generate a fresh farming pack and use a new database to see the new routines.
 
 ## Living clock (format 2, development preview)
 
-New Studio generations default to a **Living clock**, which converts the
+Select **Living clock** for new Studio generations to convert the
 validated, original daily pack into schema 2 before its five-day trial.
 No Ollama or new dependency is needed. On a previously imported daily pack,
 click **Enable living clock on imported pack**, review the schedule in the
@@ -300,7 +300,7 @@ python -m evercore genesis watch living.db --hourly --interval 1
 python -m evercore genesis studio living.db
 ```
 
-Python: `GenesisWorld.advance_hours(n)` advances a schema-2 world by `n`
+Python: `GenesisWorld.advance_hours(n)` advances a schema-2 or schema-3 world by `n`
 integer hours; `advance(days)` still advances complete 24-hour durations.
 Clock conversion always creates a new reviewed pack: existing saves may be
 exported into a new pack and new database, not modified in place.
@@ -309,6 +309,70 @@ The feature is not a minute-by-minute physics or pathfinding system. It
 does not automatically invent sleeping, trading trips, vehicle acceleration
 or work hours; schedules and rules define those mechanics. Cadence is
 per rule, not a globally hardcoded scenario or role.
+
+## Living Agents (format 3, development preview)
+
+New Studio worlds default to Living Agents. The built-in guided compiler
+does not need Ollama or any other service. Choose a starter, generate, inspect
+the rules, run the trial or multi-seed lab, then create a **new** database.
+Run at 1× or use **+1 hour** to inspect individual interactions. You can
+also import a schema-1 or schema-2 pack and click **Enable Living Agents on
+imported pack**; this opt-in invalidates any earlier timing/contract evidence.
+No existing save is upgraded implicitly.
+
+Schema 3 extends the schema-2 clock with a bounded `activities` list:
+
+```json
+[{"rule":"hit","kind":"combat","hours":4,"start":1,"end":23},
+ {"rule":"talk","kind":"conversation","hours":4,"start":2,"end":23},
+ {"rule":"trade","kind":"exchange","hours":0,"start":0,"end":23}]
+```
+
+Each record must match an existing single-effect rule, not its name.
+A negative targeted health change is abstract combat; a positive targeted
+health change is aid, a positive actor health change is recovery, a
+targeted emit is conversation, a conserved transfer is exchange, a real
+type change is conversion, and a positive solo attribute addition is
+production. Effects with multiple operations are not tagged or accelerated.
+Single-effect combat, aid, recovery and conversation with interval 1 may
+use hourly schedules; the upgrader sets four-hour intervals at respectively
+01:00, 03:00, 03:00 and 02:00 with repeated intervals until 23:00.
+Movement remains every two hours by default, preserves authored schema-2
+schedules on upgrade, and all other effects retain daily cadence. Hours
+0 means use the original daily cadence or its existing daily hour override.
+Rule conditions, chance, priority, range, bounded workloads and one-action-per-priority
+scheduling continue to apply. Tags do not create missing interactions.
+
+The isometric map shows a stylized fictional impact flash and measured
+health change, visual transfer, recovery or conversion pulses, and paired
+conversation bubbles at recorded participant positions. Recent interactions
+and the entity inspector expose full dialogue and measured effects, including
+with reduced motion enabled. Conversations are deterministic two-line
+templates using shared recorded attributes (or greetings), not a language
+model or independent dialogue memory. They do not modify relationships or
+invent events. Only newly observed activity is animated; fast playback can
+omit intermediate cues, while the chronicle retains its bounded record.
+Schema-3 saves include pre-action participant evidence for tagged events
+and use `evercore-genesis-3`. Restore validates references, ranges,
+conditions and effect evidence; observations expose only bounded views, not
+raw participant snapshots.
+
+The World War VI starter includes reciprocal abstract health interactions,
+retreat/recovery, aid, and social contact. Zombie outbreak includes contact
+conversion, survivor defense, and social contact. Farming village includes
+work, transfer, travel and conversation. Crystal workshop conserves its
+authored charge through real transfers. Arbitrary guided worlds use the same
+generic rules, not a hidden scenario-specific execution engine. Health
+reaching zero does not automatically kill or convert an entity: author
+those rules if needed. Flashes are fictional visual feedback, not a
+ballistics, physics, terrain navigation or tactical AI system.
+
+```sh
+python -m evercore genesis living-agents daily.json --hours 2 --out agents.json
+python -m evercore genesis lab agents.json --seed 42 --seeds 3 --days 10
+python -m evercore genesis create agents.db agents.json
+python -m evercore genesis studio agents.db
+```
 
 ## Mechanics language (format 1)
 

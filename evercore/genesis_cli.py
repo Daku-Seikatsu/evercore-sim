@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 import time
 import sqlite3
-from .genesis import GenesisWorld,validate,number,living_clock
+from .genesis import GenesisWorld,validate,number,living_clock,living_agents
 from .genesis_store import GenesisStore
 from .genesis_lab import lab
 from .genesis_architect import architect, extract_contract, validate_contract, verify_contract
@@ -38,7 +38,8 @@ def main(argv=None):
         if name!="validate":q.add_argument("--seed",type=int,default=42);q.add_argument("--days",type=int,default=10)
         if name=="lab":q.add_argument("--seeds",type=int,default=3)
         if name=="balance":q.add_argument("--rule",required=True);q.add_argument("--type",required=True);q.add_argument("--target",required=True,type=int);q.add_argument("--out",required=True)
-    q=sub.add_parser("living-clock");q.add_argument("pack");q.add_argument("--hours",type=int,default=2);q.add_argument("--out",required=True)
+    for name in ("living-clock","living-agents"):
+        q=sub.add_parser(name);q.add_argument("pack");q.add_argument("--hours",type=int,default=2);q.add_argument("--out",required=True)
     q=sub.add_parser("create");q.add_argument("db");q.add_argument("pack");q.add_argument("--seed",type=int,default=42)
     for name in ("run","status","watch","export","backup","studio"):
         q=sub.add_parser(name);q.add_argument("db")
@@ -75,8 +76,9 @@ def main(argv=None):
             elif a.command=="trial":result=trial(pack,a.seed,a.days)
             elif a.command=="lab":result=lab(pack,a.seed,a.seeds,a.days)
             else:result=balance(pack,a.rule,a.type,a.target,a.seed,a.days);write_pack(a.out,result["pack"])
-        elif a.command=="living-clock":
-            result=living_clock(read_pack(a.pack),a.hours);write_pack(a.out,result)
+        elif a.command in ("living-clock","living-agents"):
+            upgrade=living_agents if a.command=="living-agents" else living_clock
+            result=upgrade(read_pack(a.pack),a.hours);write_pack(a.out,result)
         elif a.command=="studio":
             from .genesis_studio import launch
             launch(a.db,a.port);return 0
