@@ -192,29 +192,198 @@ function countBadge(ctx,x,y,count,s){
  ctx.fillStyle="#fff4d4";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(text,x,y);
  ctx.textAlign="start";ctx.textBaseline="alphabetic";
 }
-function isoMap(ctx,w,zoom,focus){
+// Scenic geography is derived from the immutable pack and initial world seed.
+// It is deliberately presentation-only: no inferred tile blocks locomotion.
+const terrainThemes={
+ auto:{label:"Automatic"},
+ village:{label:"Farming countryside",sky:["#4a6550","#1c3528"],ground:["#97ac60","#829b50","#72904e","#b0ae69"],road:["#c5a473","#b89464"],edge:["#675738","#4e432f"],accent:"#c9d891",kind:"trail",decor:"tree"},
+ forest:{label:"Woodland wilderness",sky:["#35594b","#142d29"],ground:["#6d914e","#527849","#406648","#83a453"],road:["#9e8867","#897655"],edge:["#405135","#293e31"],accent:"#a8c480",kind:"trail",decor:"pine"},
+ war:{label:"War-torn settlement",sky:["#514b42","#292d2d"],ground:["#8f8875","#77786b","#a09a84","#6b7669"],road:["#525b5a","#5d6460"],edge:["#5a5549","#3c413e"],accent:"#c1ad8b",kind:"blocks",decor:"ruin"},
+ outbreak:{label:"Overgrown abandoned city",sky:["#40574c","#1d3434"],ground:["#6e8564","#848779","#556f59","#9a9b84"],road:["#555e5c","#626b62"],edge:["#47534a","#303f38"],accent:"#9cac78",kind:"blocks",decor:"ruin"},
+ city:{label:"Urban district",sky:["#435b66","#20313c"],ground:["#89959b","#a3a9ab","#75868a","#9daab0"],road:["#505f66","#596974"],edge:["#57656d","#3d4b52"],accent:"#d4d6c9",kind:"blocks",decor:"plaza"},
+ desert:{label:"Desert frontier",sky:["#907554","#493a32"],ground:["#c4a275","#d2b17e","#b48f61","#e0c38f"],road:["#aa865e","#b69367"],edge:["#9a714b","#79583c"],accent:"#e7cf9a",kind:"trail",decor:"desert"},
+ tundra:{label:"Snowbound frontier",sky:["#68838e","#354d5b"],ground:["#c9d9d9","#b2c8cd","#9dbbbc","#e0e6de"],road:["#8b9fa6","#9aadb0"],edge:["#829ba6","#637b85"],accent:"#f2f7f3",kind:"trail",decor:"snow"},
+ arcane:{label:"Crystal valley",sky:["#484765","#22293f"],ground:["#6c6e8b","#657b88","#8b789b","#56677a"],road:["#b4a2b0","#968ba2"],edge:["#59536d","#3c455d"],accent:"#b9eee4",kind:"trail",decor:"crystal"},
+ space:{label:"Orbital / robotic colony",sky:["#283b4c","#111c30"],ground:["#536773","#465964","#617987","#3d515e"],road:["#829eac","#7894a1"],edge:["#354d5e","#293b4d"],accent:"#75d9dc",kind:"station",decor:"tech"}
+};
+function themeWords(text){
+ const words=new Set(String(text).toLowerCase().match(/[a-z0-9]+/g)||[]);
+ for(const word of [...words])if(word.length>3&&word.endsWith("s"))words.add(word.slice(0,-1));
+ return words;
+}
+function resolveMapTheme(spec,override="auto"){
+ if(override!=="auto"&&Object.hasOwn(terrainThemes,override))return override;
+ function classify(words){
+  const has=(...tokens)=>tokens.some(t=>words.has(t));
+  // Strong explicit setting cues win over ordinary occupational terms.
+  if(has("snow","snowbound","arctic","tundra","ice","frozen","winter","glacier"))return "tundra";
+  if(has("desert","dune","sand","sahara","oasis","arid"))return "desert";
+  if(has("space","orbital","starship","spaceship","mars","lunar","cyberpunk","robot","android","drone","automaton","robotic"))return "space";
+  if(has("zombie","infected","undead","outbreak","apocalypse","quarantine","horde"))return "outbreak";
+  if(has("war","warfare","battlefield","soldier","military","army","refugee","coalition"))return "war";
+  if(has("crystal","magic","mage","wizard","arcane","enchanted","lantern","beacon","sorcerer"))return "arcane";
+  if(has("city","urban","metropolis","district","police","hospital","subway"))return "city";
+  if(has("farm","farmer","farming","crop","grain","harvest","market","orchard","village","countryside","meadow"))return "village";
+  if(has("forest","woodland","wildlife","woods","jungle","wolf","ranger","wilderness","animal"))return "forest";
+  return null;
+ }
+ return classify(themeWords(spec.name))||classify(themeWords(spec.types.map(t=>t.id+" "+t.label).join(" ")))||"forest";
+}
+function textHash(text){
+ let h=2166136261;for(let i=0;i<text.length;i++)h=Math.imul(h^text.charCodeAt(i),16777619);return h>>>0;
+}
+function terrainHash(x,y,salt){
+ let h=(Math.imul(x+101,0x45d9f3b)^Math.imul(y+131,0x119de1f3)^salt)>>>0;
+ h=Math.imul(h^(h>>>16),0x45d9f3b);h=Math.imul(h^(h>>>16),0x45d9f3b);return (h^(h>>>16))>>>0;
+}
+function terrainNoise(x,y,seed,block){
+ const a=Math.floor(x/block),b=Math.floor(y/block),u=(x%block)/block,v=(y%block)/block;
+ const n=(i,j)=>terrainHash(i,j,seed)/4294967295;
+ return (1-v)*((1-u)*n(a,b)+u*n(a+1,b))+v*((1-u)*n(a,b+1)+u*n(a+1,b+1));
+}
+let terrainCache=null;
+function buildTerrain(w,override="auto"){
+ const spec=w.spec,nx=spec.width,ny=spec.height,theme=resolveMapTheme(spec,override),style=terrainThemes[theme];
+ const key=JSON.stringify([String(w.map_seed??w.seed??"0"),spec.name,nx,ny,spec.types.map(t=>[t.id,t.label]),spec.groups,theme]);
+ if(terrainCache?.key===key)return terrainCache.value;
+ const seed=textHash(key),roads=new Set(),anchors=[],groups=spec.groups||[],typeRoles=new Map(spec.types.map(t=>[t.id,appearanceFor(t,false,new Map())]));
+ const pos=(x,y)=>x+","+y,inside=(x,y)=>x>=0&&x<nx&&y>=0&&y<ny;
+ const road=(x,y)=>{if(inside(x,y))roads.add(pos(x,y))};
+ // Real initial stationary locations are visual landmarks. When no landmarks
+ // exist, seeded scenic waypoints produce trails without changing entity state.
+ for(const g of groups)if(["market","building","field","cache","crystal"].includes(typeRoles.get(g.type)))anchors.push([g.x,g.y]);
+ const rand=(a,b,span)=>terrainHash(a,b,seed)%Math.max(1,span);
+ if(style.kind==="blocks"){
+  const gx=Math.max(4,Math.round(nx/4)+rand(0,1,3)-1),gy=Math.max(4,Math.round(ny/4)+rand(1,0,3)-1);
+  const ox=rand(2,3,gx),oy=rand(3,2,gy);
+  for(let x=0;x<nx;x++)for(let y=0;y<ny;y++)if((x+ox)%gx===0||(y+oy)%gy===0)road(x,y);
+  // A small seeded civic plaza where two roads meet, not a gameplay zone.
+  const px=Math.max(1,Math.min(nx-2,gx-ox+gx)),py=Math.max(1,Math.min(ny-2,gy-oy+gy));
+  if(nx>=8&&ny>=8)for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)road(px+dx,py+dy);
+ }else{
+  if(anchors.length<2){
+   anchors.push([Math.floor(nx*.15)+rand(9,1,Math.max(1,Math.floor(nx*.18))),Math.floor(ny*.22)],
+                [Math.floor(nx*.70),Math.floor(ny*.63)+rand(3,8,Math.max(1,Math.floor(ny*.16)))],
+                [Math.floor(nx*.4),Math.floor(ny*.75)]);
+  }
+  // Nearest-neighbor links to already-connected anchors; bend direction is
+  // deterministic. Bound at 32 authored groups + three waypoints.
+  const unique=[...new Map(anchors.map(p=>[pos(...p),p])).values()].sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+  const line=(a,b)=>{
+   let [x,y]=a;const alongX=rand(x+b[0],y+b[1],2)===0;
+   road(x,y);
+   const goX=()=>{while(x!==b[0]){x+=Math.sign(b[0]-x);road(x,y)}};
+   const goY=()=>{while(y!==b[1]){y+=Math.sign(b[1]-y);road(x,y)}};
+   if(alongX){goX();goY()}else{goY();goX()}
+  };
+  for(let i=1;i<unique.length;i++){
+   let best=0,dist=Infinity;for(let j=0;j<i;j++){const d=Math.abs(unique[i][0]-unique[j][0])+Math.abs(unique[i][1]-unique[j][1]);if(d<dist){dist=d;best=j}}
+   line(unique[best],unique[i]);
+  }
+  if(style.kind==="station"){
+   const cx=Math.max(0,Math.min(nx-1,Math.floor(nx*.5)+rand(7,4,3)-1));
+   for(let y=0;y<ny;y++)road(cx,y);
+  }
+ }
+ const anchorCells=new Set(groups.map(g=>pos(g.x,g.y))),tiles=new Array(nx*ny);
+ for(let x=0;x<nx;x++)for(let y=0;y<ny;y++){
+  const h=terrainHash(x,y,seed),region=terrainNoise(x,y,seed,Math.max(3,Math.round(Math.min(nx,ny)/5))),onRoad=roads.has(pos(x,y));
+  const patch=Math.min(3,Math.floor(region*4)),ground=(h%7===0?(patch+1)%4:patch);
+  let prop="";
+  if(!onRoad&&!anchorCells.has(pos(x,y))){
+   if(style.decor==="tree"){if(h%19===0)prop="tree";else if(h%13===0)prop="shrub"}
+   else if(style.decor==="pine"){if(region>.42&&h%9===0)prop="pine";else if(h%21===0)prop="rock"}
+   else if(style.decor==="ruin"){if(x%2===0&&y%2===0&&h%3===0)prop="ruin";else if(h%11===0)prop=theme==="outbreak"&&region>.5?"tree":"rubble"}
+   else if(style.decor==="plaza"){if(x%2===0&&y%2===0&&h%3===0)prop="block";else if(h%19===0)prop="shrub"}
+   else if(style.decor==="desert"){if(h%23===0)prop="cactus";else if(h%15===0)prop="rock"}
+   else if(style.decor==="snow"){if(h%16===0)prop="snowpine";else if(h%23===0)prop="rock"}
+   else if(style.decor==="crystal"){if(region>.42&&h%13===0)prop="crystal";else if(h%19===0)prop="rock"}
+   else if(style.decor==="tech"){if(x%2===0&&y%2===0&&h%4===0)prop="tech";else if(h%17===0)prop="vent"}
+  }
+  tiles[x*ny+y]={road:onRoad,ground,prop,h,region};
+ }
+ const value={theme,seed,tiles,style};terrainCache={key,value};return value;
+}
+function drawScenery(ctx,sx,sy,s,tile,theme,style){
+ const h=tile.h,prop=tile.prop;
+ const shape=(pts,c,edge)=>poly(ctx,pts.map(([x,y])=>[sx+x*s,sy+y*s]),c,edge);
+ const oval=(x,y,rx,ry,c)=>ellipse(ctx,sx+x*s,sy+y*s,rx*s,ry*s,c);
+ if(prop==="tree"){
+  shape([[-.08,0],[.08,0],[.04,-.84],[-.05,-.84]],"#77583a");
+  const colors=theme==="outbreak"?["#496358","#627b60","#789070","#92a27b"]:["#456c3c","#5b823f","#719449","#9eb967"];
+  for(const [dx,dy,r,c] of [[0,-.9,.46,0],[-.34,-.96,.31,1],[.33,-.95,.32,0],[.05,-1.23,.4,2],[-.16,-1.37,.3,3],[.28,-1.24,.30,2]])oval(dx,dy,r,r*.81,colors[c]);
+ }else if(prop==="pine"||prop==="snowpine"){
+  shape([[-.07,0],[.07,0],[.04,-.94],[-.04,-.94]],"#6f5944");
+  for(const [y,r,c] of [[-.35,.48,"#3d6656"],[-.67,.40,"#517a62"],[-.99,.30,"#668c73"]]){
+   shape([[-r,y],[0,y-.65],[r,y],[0,y+.18]],c);
+   if(prop==="snowpine")shape([[-r*.64,y-.19],[0,y-.65],[r*.64,y-.19],[0,y-.05]],"#d8e7e2");
+  }
+ }else if(prop==="ruin"||prop==="block"){
+  const a=.62,b=.29,tall=.72+(h%4)*.16,ruined=prop==="ruin";
+  const left=ruined?"#8c8c80":"#a0aeb3",right=ruined?"#626b65":"#697d86",top=ruined?"#b0aa97":"#bac6c7";
+  shape([[-a,-b],[0,0],[0,-tall],[-a,-b-tall]],left);
+  shape([[0,0],[a,-b],[a,-b-tall],[0,-tall]],right);
+  shape([[-a,-b-tall],[0,-tall],[a,-b-tall],[0,-2*b-tall]],top);
+  if(ruined){
+   shape([[-.34,-b-tall],[0,-tall+.18],[.18,-b-tall],[0,-b-tall-.17]],"#464e49");
+   shape([[.10,-tall+.11],[.32,-tall+.01],[.35,-.40],[.10,-.29]],"#3a4744");
+   shape([[-.50,-.49],[-.32,-.43],[-.30,-.71],[-.48,-.75]],"#454b45");
+   for(let i=0;i<4;i++)oval((i-1.5)*.18,.08+(i%2)*.06,.11,.055,"#9e957f");
+  }else{
+   for(let i=0;i<2;i++)for(let j=0;j<2;j++)shape([[-.50+i*.22,-.27-j*.30],[-.34+i*.22,-.20-j*.30],[-.34+i*.22,-.36-j*.30],[-.50+i*.22,-.43-j*.30]],"#4c6572");
+  }
+ }else if(prop==="crystal"){
+  for(const [dx,y,r] of [[-.23,-.02,.65],[.06,.02,1.0],[.30,.03,.58]])shape([[dx-.13,y],[dx+.13,y],[dx+.19,y-r*.54],[dx,y-r],[dx-.18,y-r*.52]],dx===.06?"#88dbdb":"#bca0d1","#496a85");
+ }else if(prop==="tech"){
+  shape([[-.49,-.25],[0,.02],[.49,-.25],[0,-.51]],"#8199a1","#415663");
+  shape([[-.49,-.25],[0,.02],[0,-.57],[-.49,-.81]],"#516d7b");
+  shape([[0,.02],[.49,-.25],[.49,-.81],[0,-.57]],"#3b5366");
+  shape([[-.49,-.81],[0,-.57],[.49,-.81],[0,-1.06]],"#a8c1c7");
+  shape([[-.20,-.68],[-.03,-.59],[-.03,-.76],[-.20,-.85]],"#7ceedf");
+ }else if(prop==="cactus"){
+  strokeLine(ctx,[[sx,sy],[sx,sy-s*.9]],"#658251",s*.17);
+  strokeLine(ctx,[[sx,sy-s*.38],[sx-s*.25,sy-s*.48],[sx-s*.25,sy-s*.68]],"#72915d",s*.12);
+  strokeLine(ctx,[[sx,sy-s*.57],[sx+s*.22,sy-s*.67],[sx+s*.22,sy-s*.83]],"#72915d",s*.12);
+ }else if(prop==="shrub"){
+  for(const [x,y,r] of [[-.2,-.18,.28],[.18,-.16,.25],[0,-.30,.3]])oval(x,y,r,r*.67,"#709464");
+ }else{
+  // Rubble, rocks and vents remain low and unobtrusive.
+  const rock=prop==="vent"?"#8faab1":theme==="tundra"?"#a8b9bc":theme==="desert"?"#a98560":"#827f72";
+  for(let i=0;i<3;i++){const x=(i-1)*.22,y=(i%2)*.10;shape([[x-.18,y],[x,y+.08],[x+.18,y],[x+.09,y-.21],[x-.12,y-.18]],rock,"#52605a")}
+ }
+}
+function isoMap(ctx,w,zoom,focus,override="auto"){
  const {width:W,height:H}=ctx.canvas,nx=w.spec.width,ny=w.spec.height;
  const scale=Math.min((W-56)/(nx+ny),(H-106)/((nx+ny)*.51))*zoom,tw=2*scale,th=scale*1.02;
  const cx=focus?.x??nx/2,cy=focus?.y??ny/2;
  const p=(x,y)=>[W/2+(x-y-cx+cy)*scale,H/2+(x+y-cx-cy)*th/2+22];
- const grad=ctx.createLinearGradient(0,0,0,H);grad.addColorStop(0,"#344a3b");grad.addColorStop(1,"#12241f");ctx.fillStyle=grad;ctx.fillRect(0,0,W,H);
- const ground=["#849f50","#809f4e","#88a553","#7e9a4e","#90aa58","#829e50"];
- const path=["#c5a372","#bfa06c","#c9a771","#c2a16e"];
+ const terrain=buildTerrain(w,override),style=terrain.style,theme=terrain.theme;
+ const grad=ctx.createLinearGradient(0,0,0,H);grad.addColorStop(0,style.sky[0]);grad.addColorStop(1,style.sky[1]);ctx.fillStyle=grad;ctx.fillRect(0,0,W,H);
  const occupied=new Map();for(const e of w.entities){const k=e.x+","+e.y;if(!occupied.has(k))occupied.set(k,[]);occupied.get(k).push(e)}
  const sprites=[],mobile=movementTypes(w.spec),appearances=new Map(w.spec.types.map(t=>[t.id,appearanceFor(t,mobile.has(t.id))]));
  for(let x=0;x<nx;x++)for(let y=0;y<ny;y++){
   const [sx,sy]=p(x+.5,y+.5);if(sx<-tw||sx>W+tw||sy<-th||sy>H+th)continue;
-  const h=visualHash(x,y)>>>0,onPath=(Math.abs(x-nx*.46)<1.4||Math.abs(y-ny*.49)<1.15);
+  const tile=terrain.tiles[x*ny+y],h=tile.h,onPath=tile.road;
   const diamond=[[sx,sy-th/2],[sx+scale,sy],[sx,sy+th/2],[sx-scale,sy]];
-  if(x===nx-1)poly(ctx,[[sx+scale,sy],[sx,sy+th/2],[sx,sy+th/2+scale*.65],[sx+scale,sy+scale*.65]],"#5b5334");
-  if(y===ny-1)poly(ctx,[[sx-scale,sy],[sx,sy+th/2],[sx,sy+th/2+scale*.65],[sx-scale,sy+scale*.65]],"#443c29");
-  poly(ctx,diamond,onPath?path[h%path.length]:ground[h%ground.length]);
-  if(!onPath&&scale>=5&&h%3===0){
-   for(let i=0;i<3;i++){const a=((visualHash(x,y,i)>>>0)%11-5)*scale*.09,yy=sy+(i-1)*scale*.11;
-    ctx.strokeStyle=i%2?"#93b05c":"#b3c77c";ctx.lineWidth=Math.max(.55,scale*.022);ctx.beginPath();ctx.moveTo(sx+a,yy+scale*.12);ctx.lineTo(sx+a-scale*.07,yy-scale*.11);ctx.moveTo(sx+a,yy+scale*.12);ctx.lineTo(sx+a+scale*.12,yy-scale*.05);ctx.stroke()}
-   if(h%13===0)ellipse(ctx,sx,sy,scale*.06,scale*.04,"#e8d898");
-  }else if(onPath&&h%3===0){ellipse(ctx,sx+scale*.17,sy-scale*.1,scale*.045,scale*.025,"#a58c61");ellipse(ctx,sx-scale*.25,sy+scale*.11,scale*.052,scale*.028,"#d9bb85")}
-  if(!onPath&&!occupied.has(x+","+y)&&h%17===0&&scale>=4)sprites.push({x:x+.5,y:y+.5,tree:true,id:h});
+  if(x===nx-1)poly(ctx,[[sx+scale,sy],[sx,sy+th/2],[sx,sy+th/2+scale*.65],[sx+scale,sy+scale*.65]],style.edge[0]);
+  if(y===ny-1)poly(ctx,[[sx-scale,sy],[sx,sy+th/2],[sx,sy+th/2+scale*.65],[sx-scale,sy+scale*.65]],style.edge[1]);
+  poly(ctx,diamond,onPath?style.road[h%2]:style.ground[tile.ground]);
+  if(scale>=4){
+   if(style.kind==="station"){
+    // Panel seams and illuminated guidance stripes.
+    poly(ctx,diamond,"#00000000","#243b4b55");
+    if(onPath&&h%3===0)strokeLine(ctx,[[sx-scale*.22,sy+th*.12],[sx+scale*.22,sy-th*.10]],style.accent,scale*.055);
+   }else if(style.kind==="blocks"){
+    if(onPath&&h%3===0)strokeLine(ctx,[[sx-scale*.19,sy-th*.1],[sx+scale*.19,sy+th*.1]],"#d9d4b277",scale*.045);
+    if(!onPath&&h%6===0){strokeLine(ctx,[[sx-scale*.38,sy],[sx-scale*.1,sy+th*.13],[sx+scale*.1,sy-th*.08],[sx+scale*.36,sy]],"#35453a65",scale*.04);if(theme==="outbreak")ellipse(ctx,sx+scale*.12,sy+th*.08,scale*.15,scale*.06,"#91ad6d")}
+   }else if(!onPath&&h%3===0){
+    for(let i=0;i<3;i++){const a=((terrainHash(x,y,terrain.seed+i)>>>0)%11-5)*scale*.09,yy=sy+(i-1)*scale*.11;
+     if(["village","forest"].includes(theme))strokeLine(ctx,[[sx+a-scale*.07,yy-scale*.09],[sx+a,yy+scale*.1],[sx+a+scale*.10,yy-scale*.07]],style.accent,scale*.025);
+     else ellipse(ctx,sx+a,yy,scale*.075,scale*.035,style.accent);
+    }
+   }else if(onPath&&h%5===0)ellipse(ctx,sx+scale*.17,sy-scale*.1,scale*.045,scale*.025,style.edge[0]);
+  }
+  if(tile.prop&&!occupied.has(x+","+y)&&scale>=4)sprites.push({x:x+.5,y:y+.5,scenery:tile,id:h});
  }
  // Co-located groups are represented by an exact count, not fictitious positions.
  for(const items of occupied.values()){
@@ -230,12 +399,7 @@ function isoMap(ctx,w,zoom,focus){
  for(const e of sprites){
   const [sx,sy]=p(e.x,e.y);if(sx<-s*3||sx>W+s*3||sy<-s*3||sy>H+s*3)continue;
   ellipse(ctx,sx,sy+s*.07,s*.43,s*.19,"#2c3c2c55");
-  if(e.tree){
-   poly(ctx,[[sx-s*.08,sy],[sx+s*.08,sy],[sx+s*.045,sy-s*.84],[sx-s*.05,sy-s*.84]],"#77583a");
-   for(const [dx,dy,r,c] of [[0,-.9,.50,"#456c3c"],[-.34,-.96,.35,"#5b823f"],[.36,-.94,.36,"#527b3d"],[.08,-1.27,.42,"#719449"],[-.18,-1.39,.34,"#87a852"],[.29,-1.25,.31,"#91af59"],[-.35,-1.12,.17,"#a4be69"],[.03,-1.57,.18,"#aec574"]])ellipse(ctx,sx+dx*s,sy+dy*s,r*s,r*s*.82,c);
-   if((e.id>>>0)%5===0)for(let i=0;i<5;i++){const a=i*2.4;ellipse(ctx,sx+Math.cos(a)*s*.31,sy-s*1.1+Math.sin(a)*s*.24,s*.055,s*.042,"#edf0c4")}
-   continue
-  }
+  if(e.scenery){drawScenery(ctx,sx,sy,s,e.scenery,theme,style);continue}
   const color=palette[w.spec.types.findIndex(t=>t.id===e.type)%palette.length],role=appearances.get(e.type)||"unknown";
   if(e.stackCount)badges.push([sx,sy+s*.2,e.stackCount]);
   if(e.id===selected){ellipse(ctx,sx,sy+s*.1,s*.56,s*.24,"#f2e396");ellipse(ctx,sx,sy+s*.1,s*.43,s*.15,"#557247")}
@@ -255,6 +419,15 @@ function isoMap(ctx,w,zoom,focus){
     poly(ctx,[mix(L,F,a0),mix(L,F,a1),mix(K,R,a1),mix(K,R,a0)],"#e5cda085")}
    poly(ctx,[L,F,[F[0],F[1]+s*.17],[L[0],L[1]+s*.17]],"#c3a373");
    poly(ctx,[F,R,[R[0],R[1]+s*.17],[F[0],F[1]+s*.17]],c);
+  }else if(role==="building"&&["war","outbreak","city","space","arcane","tundra"].includes(theme)){
+   const colors=theme==="space"?["#93aeb8","#546f7f","#c0d4d5"]:theme==="arcane"?["#8d829f","#655b80","#bbb1d0"]:theme==="tundra"?["#b4c4c8","#829ba4","#e4eeee"]:["#aaae9b","#737e76","#d0cdb9"];
+   const a=s*.70,b=s*.34,h=s*.72;
+   poly(ctx,[[sx-a,sy-b],[sx,sy],[sx,sy-h],[sx-a,sy-b-h]],colors[0],"#384844");
+   poly(ctx,[[sx,sy],[sx+a,sy-b],[sx+a,sy-b-h],[sx,sy-h]],colors[1],"#384844");
+   poly(ctx,[[sx-a,sy-b-h],[sx,sy-h],[sx+a,sy-b-h],[sx,sy-2*b-h]],colors[2],"#526663");
+   poly(ctx,[[sx-s*.18,sy-s*.15],[sx+s*.10,sy-s*.01],[sx+s*.10,sy-s*.56],[sx-s*.18,sy-s*.67]],"#354a4d");
+   if(theme==="space"||theme==="arcane")ellipse(ctx,sx,sy-b-h,s*.18,s*.09,style.accent);
+   else poly(ctx,[[sx+s*.20,sy-s*.13],[sx+s*.46,sy-s*.25],[sx+s*.46,sy-s*.45],[sx+s*.20,sy-s*.33]],"#40534c");
   }else if(role==="building"){
    const c=roof[(visualHash(e.id,0)>>>0)%roof.length],a=s*.63,b=s*.30,h=s*.76;
    poly(ctx,[[sx-a,sy-b],[sx,sy],[sx,sy-h],[sx-a,sy-b-h]],"#977452");
@@ -278,7 +451,8 @@ function isoMap(ctx,w,zoom,focus){
 function drawMap(w){
  const canvas=$("map"),ctx=canvas.getContext("2d"),width=canvas.width,height=canvas.height;
  ctx.clearRect(0,0,width,height);
- if($("map-view").value==="iso"){isoMap(ctx,w,Number($("map-zoom").value),mapFocus);return}
+ const theme=$("map-theme").value; $("map-theme-label").textContent="Scenery: "+terrainThemes[resolveMapTheme(w.spec,theme)].label+" (visual only).";
+ if($("map-view").value==="iso"){isoMap(ctx,w,Number($("map-zoom").value),mapFocus,theme);return}
  const dx=width/w.spec.width,dy=height/w.spec.height;
  ctx.fillStyle="#0b1713";ctx.fillRect(0,0,width,height);ctx.strokeStyle="#263b31";ctx.lineWidth=1;
  for(let x=0;x<=w.spec.width;x++){ctx.beginPath();ctx.moveTo(x*dx,0);ctx.lineTo(x*dx,height);ctx.stroke()}
@@ -357,7 +531,9 @@ bind("create",async()=>render(await api("create",{pack:pack(),seed:seed()})));
 bind("step",async()=>render(await api("step",{revision:state.revision,days:1})));
 for(const id of ["run","pause"])bind(id,async()=>render(await api("run",{revision:state.revision,enabled:id==="run"})));
 $("filter").addEventListener("change",renderEntities);
-$("map-view").addEventListener("change",()=>{$("map-zoom").disabled=$("map-view").value==="grid";$("map-focus").disabled=$("map-view").value==="grid";if(state?.world)drawMap(state.world)});
+$("map-theme").replaceChildren(...Object.entries(terrainThemes).map(([id,style])=>new Option(style.label,id)));
+$("map-theme").addEventListener("change",()=>{if(state?.world)drawMap(state.world)});
+$("map-view").addEventListener("change",()=>{const grid=$("map-view").value==="grid";$("map-zoom").disabled=grid;$("map-focus").disabled=grid;$("map-theme").disabled=grid;if(state?.world)drawMap(state.world)});
 $("map-zoom").addEventListener("change",()=>{if($("map-zoom").value==="1")mapFocus=null;if(state?.world)drawMap(state.world)});
 $("map-focus").addEventListener("click",()=>{const e=state?.world?.entities.find(x=>x.id===selected);if(!e){notice("Select an entity first.");return}mapFocus={x:e.x+.5,y:e.y+.5};$("map-view").value="iso";$("map-zoom").value="3";drawMap(state.world)});
 $("pack").addEventListener("input",()=>$("editor").replaceChildren());

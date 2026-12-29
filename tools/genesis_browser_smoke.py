@@ -127,6 +127,28 @@ def main():
                     page.locator("#appearance-style").select_option("auto")
                     expect(page.locator("#appearance-resolved")).to_contain_text("Survivor")
                     assert page.locator("#map").evaluate("(c) => c.toDataURL()")==original_canvas
+                    # Same pack/seed is stable across simulation days; settings,
+                    # different seeds and scene names change real terrain layouts.
+                    themes=page.evaluate("""() => {
+                      const types=[{id:"unknown",label:"Unknown"}];
+                      const samples=[["World War VI","war"],["Zombie outbreak","outbreak"],["Farming village","village"],["Crystal valley","arcane"],["Orbital colony","space"],["Snowbound expedition","tundra"],["Desert frontier","desert"],["City district","city"],["Unknown","forest"]];
+                      const resolved=samples.map(([name,expected])=>[resolveMapTheme({name,types}),expected]);
+                      const w=state.world,before=JSON.stringify(w);
+                      const a=JSON.stringify(buildTerrain(w)),later=JSON.stringify(buildTerrain({...w,summary:{...w.summary,day:w.summary.day+80},entities:[]}));
+                      const seed=JSON.stringify(buildTerrain({...w,map_seed:"43"})),manual=JSON.stringify(buildTerrain(w,"desert"));
+                      return {resolved,stable:a===later,differentSeed:a!==seed,differentTheme:a!==manual,unchanged:before===JSON.stringify(w)};
+                    }""")
+                    assert all(actual==expected for actual,expected in themes["resolved"]),themes
+                    assert all(themes[k] for k in ("stable","differentSeed","differentTheme","unchanged")),themes
+                    expect(page.locator("#map-theme-label")).to_contain_text("Overgrown abandoned city")
+                    terrain_before=page.evaluate("JSON.stringify(state.world)")
+                    terrain_pixels=page.locator("#map").evaluate("(c) => c.toDataURL()")
+                    page.locator("#map-theme").select_option("desert")
+                    expect(page.locator("#map-theme-label")).to_contain_text("Desert frontier")
+                    assert page.locator("#map").evaluate("(c) => c.toDataURL()")!=terrain_pixels
+                    assert page.evaluate("JSON.stringify(state.world)")==terrain_before
+                    page.locator("#map-theme").select_option("auto")
+                    assert page.locator("#map").evaluate("(c) => c.toDataURL()")==terrain_pixels
                     expect(page.locator("#map-view")).to_have_value("iso")
                     iso_pixels=page.locator("#map").evaluate("(c) => c.toDataURL()")
                     assert len(iso_pixels)>5000

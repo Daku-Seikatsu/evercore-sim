@@ -168,8 +168,20 @@ unchanged.
 ### Isometric world view
 
 The Studio map defaults to an original procedural isometric (2.5D) canvas
-with shaded terrain, foliage, paths, role-specific characters, crop plots and
-market canopies. Survivors have rugged clothes and packs; fictional zombies
+with scenario-specific shaded terrain, seeded paths/roads, scenery,
+role-specific characters, crop plots and market canopies. Automatic map
+themes use the immutable world name and entity type labels/identifiers.
+Farming countryside, woodland, war-torn settlement, overgrown abandoned city,
+urban district, desert, tundra, crystal valley and orbital colony have
+different ground palettes, road layouts and original scenery. The initial
+world seed and pack determine the layout, so the same world keeps its terrain
+across reloads and simulation ticks; changing the seed or scenario changes
+the layout. Trail worlds visually connect initial stationary landmark groups,
+while urban worlds use seeded block patterns. The Map theme selector allows
+manual visual overrides for unusual settings (browser session only). Real
+entities remain at their actual locations; decorative scenery is suppressed
+on currently occupied tiles for legibility. None of these visuals add
+collision, movement costs, cover or resource sources to the engine. Survivors have rugged clothes and packs; fictional zombies
 use an undead stance and palette, infected civilians wear visible markings,
 and horde leaders have distinct silhouettes. Farmers, merchants, guards,
 medics, workers, robots, fantasy adventurers, animals, vehicles, supply crates,

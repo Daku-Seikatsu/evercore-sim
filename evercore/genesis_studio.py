@@ -21,7 +21,7 @@ class GenesisStudio:
         if self.world:
             w=self.world
             # Bound observations: no massive change history over HTTP.
-            result["world"]={"summary":w.summary(),"spec":w.spec,"entities":list(w.entities.values()),
+            result["world"]={"summary":w.summary(),"spec":w.spec,"map_seed":str(w.seed),"entities":list(w.entities.values()),
                              "events":[{k:v for k,v in e.items() if k!="changes"} for e in w.events[-60:]]}
         return result
     def advance(self,days):
