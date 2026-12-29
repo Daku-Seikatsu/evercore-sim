@@ -6,11 +6,28 @@ function node(tag,text,cls){const n=document.createElement(tag);if(text!==undefi
 async function api(op,fields={}){const res=await fetch("/api",{method:"POST",headers:{"Content-Type":"application/json","X-Studio-Token":token},body:JSON.stringify({op,...fields})});if(!res.ok)throw Error("Request rejected. Check input or refresh the saved revision.");return res.json()}
 const pack=()=>JSON.parse($("pack").value),seed=()=>Number($("seed").value);
 function notice(text){$("error").textContent=text}
+function refreshClockEditor(){
+ try{const p=pack();$("living-clock").disabled=p.schema!==1}
+ catch{$("living-clock").disabled=true}
+}
+function invalidateContractEvidence(){
+ $("architect-details").hidden=true;
+ $("architect-status").textContent="Pack timing changed. Previous contract evidence does not apply; verify the updated pack again.";
+}
 function editPack(){const p=pack(),root=$("editor");root.replaceChildren();
  function update(){ $("pack").value=JSON.stringify(p,null,2); editPack() }
  function actionButton(title,fn){const b=node("button",title);b.type="button";b.onclick=fn;return b}
  const top=node("div",undefined,"fields");for(const k of ["name","width","height","capacity"])field(top,k,p,k);root.append(top);
  function field(parent,title,obj,k){const label=node("label",title),input=node("input");input.value=obj[k];if(typeof obj[k]==="number")input.type="number";input.addEventListener("change",()=>{obj[k]=input.type==="number"?Number(input.value):input.value;$("pack").value=JSON.stringify(p,null,2)});label.append(input);parent.append(label)}
+ if(p.schema===2&&p.clock){
+  const section=node("details");section.append(node("summary","Living clock schedules"),node("p","Movement windows may wrap midnight. Unscheduled rules run at midnight on their original day interval. Use rule IDs from Behavior rules."));
+  for(const [key,title,defaults] of [["movement","Hourly movement",{rule:p.rules[0]?.id||"",hours:2,start:0,end:23}],["daily","Daily hour override",{rule:p.rules[0]?.id||"",hour:12}]]){
+   const detail=node("fieldset");detail.append(node("legend",title));
+   p.clock[key].forEach((record,index)=>{const row=node("div",undefined,"fields");for(const k of Object.keys(record))field(row,k,record,k);
+    row.append(actionButton("Remove schedule",()=>{p.clock[key].splice(index,1);update()}));detail.append(row)});
+   detail.append(actionButton("Add schedule",()=>{p.clock[key].push({...defaults});update()}));section.append(detail);
+  }root.append(section);
+ }
  for(const [name,items] of [["Entity types",p.types],["Initial groups",p.groups],["Behavior rules",p.rules]]){
   const section=node("details");section.append(node("summary",name));
   items.forEach((item,index)=>{const row=node("fieldset");row.append(node("legend",item.label||item.type||item.id));
@@ -61,9 +78,10 @@ function motionSample(e,motions,now){
  return {x:progress===1?e.x:m.x+(e.x-m.x)*t,y:progress===1?e.y:m.y+(e.y-m.y)*t,
   progress,moving:progress<1,facing:m.facing,distance:m.distance};
 }
+const clockStamp=w=>w.summary.day*24+(w.summary.hour??0);
 function nextMotion(previous,current,motions,now,enabled=true){
  const result=new Map();
- if(!enabled||!previous||current.summary.day<=previous.summary.day||String(current.map_seed)!==String(previous.map_seed))return result;
+ if(!enabled||!previous||clockStamp(current)<=clockStamp(previous)||String(current.map_seed)!==String(previous.map_seed))return result;
  const old=new Map(previous.entities.map(e=>[e.id,e]));
  for(const e of current.entities){
   const prior=old.get(e.id);if(!prior)continue; // New entities appear at their actual spawn cell.
@@ -528,6 +546,12 @@ function isoMap(ctx,w,zoom,focus,override="auto",motions=new Map(),now=0){
    else drawObject(ctx,sx,sy,s,role,color);
   }
  }
+ // Clock lighting is visual only; movement, resources, visibility and AI
+ // decisions still follow the validated mechanics, not canvas colors.
+ if(Number.isInteger(w.summary.hour)){
+  const hour=w.summary.hour,night=hour<5||hour>=20,dusk=hour<7||hour>=17;
+  if(night||dusk){ctx.fillStyle=night?"#121c462e":"#bd784817";ctx.fillRect(0,0,W,H)}
+ }
  for(const [x,y,count] of badges)countBadge(ctx,x,y,count,s);
 }
 function motionEnabled(){return $("map-motion").value==="smooth"}
@@ -562,12 +586,22 @@ function paintMap(w,now){
  if(Math.min(dx,dy)>=12)for(const [key,count] of counts)if(count>3){const [x,y]=key.split(",").map(Number);countBadge(ctx,(x+.5)*dx,(y+.5)*dy,count,Math.min(dx,dy)*.55)}
 }
 
+function clockText(stamp){return "Day "+stamp.day+(Number.isInteger(stamp.hour)?" · "+String(stamp.hour).padStart(2,"0")+":00":"")}
+function scheduleText(spec,r){
+ if(spec.schema!==2)return "every "+r.interval+" day(s)";
+ const moving=spec.clock.movement.find(s=>s.rule===r.id);
+ if(moving)return "every "+moving.hours+"h · "+String(moving.start).padStart(2,"0")+":00–"+String(moving.end).padStart(2,"0")+":00";
+ const hour=spec.clock.daily.find(s=>s.rule===r.id)?.hour??0;
+ return "every "+r.interval+" day(s) at "+String(hour).padStart(2,"0")+":00";
+}
 function render(s){const previous=state;state=s;$("connection").textContent="Connected";$("author").hidden=!!s.world;$("dashboard").hidden=!s.world;
  if(s.job){const signature=JSON.stringify(s.job);
  if(signature!==lastJob){lastJob=signature;$("lab-summary").hidden=true;if(s.job.status==="pending")$("result").textContent="Working locally…";else if(s.job.status==="error"){if(["requirements","architect"].includes(s.job.op))$("architect-status").textContent=s.job.error;else $("result").textContent=s.job.error;}
  else {const r=s.job.result;if(["requirements","architect"].includes(s.job.op)){renderArchitect(s.job.op,r);$("result").textContent=""}else if(s.job.op==="lab"){renderLab(r);$("result").textContent="Multi-seed lab completed."}else {if(r.pack){$("pack").value=JSON.stringify(r.pack,null,2);$("editor").replaceChildren();if(r.backend==="native"&&typeof r.source==="string")$("prompt").value=r.source}$("result").textContent=JSON.stringify(r.pack?{...r,source:undefined,pack:"Pack available above"}:r,null,2)}}}}
- if(!s.world){mapMotion.clear();stopMapFrame();return}const w=s.world;
- $("title").textContent=w.summary.name;$("day").textContent="Day "+w.summary.day+(s.running?" · Running":" · Paused");
+ if(!s.world){refreshClockEditor();mapMotion.clear();stopMapFrame();return}const w=s.world;
+ const hourly=Number.isInteger(w.summary.hour);
+ $("title").textContent=w.summary.name;$("day").textContent=clockText(w.summary)+(s.running?" · Running":" · Paused");
+ $("step-hour").disabled=!hourly;$("clock-speed").disabled=!hourly;$("clock-speed").value=String(s.speed??1);
  if(displayedRevision===s.revision)return;
  mapMotion=nextMotion(previous?.world,w,mapMotion,performance.now(),motionEnabled()&&s.revision>displayedRevision&&!document.hidden);
  displayedRevision=s.revision;
@@ -582,8 +616,8 @@ function render(s){const previous=state;state=s;$("connection").textContent="Con
  $("map-crowding").hidden=!crowded.length;
  $("map-crowding").textContent=crowded.length?"Current gathering: "+crowded.map(([type,count])=>count+" "+type+" on one tile").join("; ")+". Review if unintended.":"";
  refreshAppearance(w);
- $("events").replaceChildren(...w.events.slice().reverse().map(e=>node("p","Day "+e.day+" · "+e.label+" · #"+e.actor+(e.target?" → #"+e.target:"")+" · event "+e.id+(e.parents.length?" ← "+e.parents.join(", "):""),"rule")));
- $("rules").replaceChildren(...w.spec.rules.map(r=>node("div",r.label+" · "+r.actor+(r.target?" → "+r.target:"")+" · priority "+r.priority,"rule")));
+ $("events").replaceChildren(...w.events.slice().reverse().map(e=>node("p",clockText(e)+" · "+e.label+" · #"+e.actor+(e.target?" → #"+e.target:"")+" · event "+e.id+(e.parents.length?" ← "+e.parents.join(", "):""),"rule")));
+ $("rules").replaceChildren(...w.spec.rules.map(r=>node("div",r.label+" · "+r.actor+(r.target?" → "+r.target:"")+" · priority "+r.priority+" · "+scheduleText(w.spec,r),"rule")));
  renderEntities();if(s.error)notice(s.error);
 }
 function refreshAppearance(w){
@@ -609,7 +643,7 @@ function detail(){
  $("entity-activity").hidden=!e;
  if(!e)return;
  const recent=state.world.events.filter(event=>event.actor===e.id||event.target===e.id).slice(-6).reverse();
- const items=recent.map(event=>node("li","Day "+event.day+" · "+event.label));
+ const items=recent.map(event=>node("li",clockText(event)+" · "+event.label));
  if(!items.length)items.push(node("li","No matching event in the recent chronicle."));
  $("entity-activity-list").replaceChildren(...items);
 }
@@ -621,9 +655,13 @@ function plannerControls(){
 }
 $("backend").addEventListener("change",plannerControls);plannerControls();
 bind("load-starter",()=>{$("prompt").value=$("starter").value;});
-bind("generate",async()=>render(await api("generate",{prompt:$("prompt").value,backend:$("backend").value,model:$("model").value,seed:seed()})));
+bind("generate",async()=>render(await api("generate",{prompt:$("prompt").value,backend:$("backend").value,model:$("model").value,seed:seed(),clock:$("clock-mode").value})));
 bind("requirements",async()=>{$("architect-status").textContent="Extracting locally…";$("architect-details").hidden=true;render(await api("requirements",{prompt:$("prompt").value,model:$("model").value,seed:seed()}))});
 bind("architect",async()=>{const contract=JSON.parse($("contract").value);$("architect-status").textContent="Compiling and verifying locally…";$("architect-details").hidden=true;render(await api("architect",{prompt:$("prompt").value,contract,model:$("model").value,seed:seed()}))});
+bind("living-clock",async()=>{
+ const r=await api("living_clock",{pack:pack(),hours:2});$("pack").value=JSON.stringify(r.pack,null,2);editPack();
+ refreshClockEditor();invalidateContractEvidence();$("lab-summary").hidden=true;$("result").textContent="Living clock enabled. Review the new hourly movement schedules and rerun validation/trials before creating.";
+});
 bind("validate",async()=>{await api("validate",{pack:pack()});$("lab-summary").hidden=true;$("result").textContent="Validated"});
 bind("visual",async()=>{await api("validate",{pack:pack()});editPack()});
 bind("trial",async()=>render(await api("trial",{pack:pack(),seed:seed(),days:10})));
@@ -631,6 +669,9 @@ bind("balance",async()=>render(await api("balance",{pack:pack(),seed:seed(),days
 bind("lab",async()=>render(await api("lab",{pack:pack(),seed:seed(),seeds:Number($("lab-seeds").value),days:Number($("lab-days").value)})));
 bind("create",async()=>render(await api("create",{pack:pack(),seed:seed()})));
 bind("step",async()=>render(await api("step",{revision:state.revision,days:1})));
+bind("step-hour",async()=>render(await api("step_hour",{revision:state.revision})));
+$("clock-speed").addEventListener("change",()=>{const value=Number($("clock-speed").value);action(async()=>render(await api("speed",{revision:state.revision,value})))});
+
 for(const id of ["run","pause"])bind(id,async()=>render(await api("run",{revision:state.revision,enabled:id==="run"})));
 $("filter").addEventListener("change",renderEntities);
 $("map-theme").replaceChildren(...Object.entries(terrainThemes).map(([id,style])=>new Option(style.label,id)));
@@ -648,5 +689,5 @@ document.addEventListener("visibilitychange",()=>{if(document.hidden)stopMapFram
 $("map-view").addEventListener("change",()=>{const grid=$("map-view").value==="grid";$("map-zoom").disabled=grid;$("map-focus").disabled=grid;$("map-theme").disabled=grid;$("map-motion").disabled=grid;if(state?.world)drawMap(state.world)});
 $("map-zoom").addEventListener("change",()=>{if($("map-zoom").value==="1")mapFocus=null;if(state?.world)drawMap(state.world)});
 $("map-focus").addEventListener("click",()=>{const e=state?.world?.entities.find(x=>x.id===selected);if(!e){notice("Select an entity first.");return}mapFocus={x:e.x+.5,y:e.y+.5};$("map-view").value="iso";$("map-zoom").value="3";drawMap(state.world)});
-$("pack").addEventListener("input",()=>$("editor").replaceChildren());
+$("pack").addEventListener("input",()=>{$("editor").replaceChildren();refreshClockEditor()});refreshClockEditor();
 async function poll(){await action(async()=>render(await api("state")),false);setTimeout(poll,1000)}poll();

@@ -1,7 +1,7 @@
 """Local Genesis Studio using the existing authenticated loopback transport."""
 import threading
 import webbrowser
-from .genesis import GenesisWorld,validate,number,shape
+from .genesis import GenesisWorld,validate,number,shape,living_clock
 from .genesis_planner import plan,trial,balance,GenesisPlanError
 from .genesis_native import NativePromptError
 from .genesis_store import GenesisStore
@@ -14,45 +14,66 @@ from .storage import ConflictError
 class GenesisStudio:
     def __init__(self,path):
         self.store=GenesisStore(path);self.lock=threading.RLock();self.world=None;self.revision=0
-        self.running=False;self.job=None;self.error=""
+        self.running=False;self.speed=1;self.job=None;self.error=""
         if self.store.path.exists():self.world,self.revision=self.store.load()
     def state(self):
-        result={"revision":self.revision,"running":self.running,"job":self.job,"error":self.error,"world":None}
+        result={"revision":self.revision,"running":self.running,"speed":self.speed,"job":self.job,"error":self.error,"world":None}
         if self.world:
             w=self.world
             # Bound observations: no massive change history over HTTP.
             result["world"]={"summary":w.summary(),"spec":w.spec,"map_seed":str(w.seed),"entities":list(w.entities.values()),
                              "events":[{k:v for k,v in e.items() if k!="changes"} for e in w.events[-60:]]}
         return result
-    def advance(self,days):
+    def advance(self,amount,*,hours=False):
         snapshot=self.world.snapshot()
         try:
-            self.world.advance(days);self.revision=self.store.save(self.world,self.revision)
+            if hours:self.world.advance_hours(amount)
+            else:self.world.advance(amount)
+            self.revision=self.store.save(self.world,self.revision)
         except Exception:
             self.world=GenesisWorld.restore(snapshot);self.running=False;raise
     def tick(self):
         with self.lock:
             if self.running and self.world:
-                try:self.advance(1)
+                try:self.advance(self.speed if self.world.hourly else 1,hours=self.world.hourly)
                 except Exception:self.error="Advance failed; reload the saved world.";self.running=False
     def dispatch(self,req):
         if not isinstance(req,dict):raise ValueError("Invalid request")
         fields={"state":"op","generate":"op prompt backend model seed","trial":"op pack seed days",
                 "requirements":"op prompt model seed","architect":"op prompt contract model seed","balance":"op pack rule type target seed days","lab":"op pack seed seeds days","create":"op pack seed","step":"op revision days",
-                "run":"op revision enabled","validate":"op pack"}
+                "run":"op revision enabled","validate":"op pack","living_clock":"op pack hours",
+                "step_hour":"op revision","speed":"op revision value"}
         op=req.get("op")
         if not isinstance(op,str) or op not in fields:raise ValueError("Unknown operation")
-        shape(req,fields[op],"request")
+        shape(req,fields[op]+(" clock" if op=="generate" and "clock" in req else ""),"request")
         with self.lock:
             if op=="state":return self.state()
             if op=="validate":return {"pack":validate(req["pack"])}
+            if op=="living_clock":
+                if self.world or (self.job and self.job["status"]=="pending"):raise ValueError("Create a new world to change its clock")
+                return {"pack":living_clock(req["pack"],req["hours"])}
             if op in ("generate","trial","balance","lab","requirements","architect"):
                 if self.job and self.job["status"]=="pending":raise ValueError("A calculation is already running")
                 if op in ("generate","requirements","architect") and self.world:raise ValueError("World already exists")
                 seed=number(req["seed"],0,2**63-1,"seed")
                 if op=="generate":
                     prompt,backend,model=req["prompt"],req["backend"],req["model"]
-                    work=lambda:plan(prompt,backend,model,seed,timeout=300)
+                    clock=req.get("clock","daily")
+                    if clock not in ("daily","living"):raise ValueError("Unknown clock mode")
+                    def work():
+                        result=plan(prompt,backend,model,seed,timeout=300)
+                        if clock=="daily":return result
+                        try:
+                            pack=living_clock(result["pack"])
+                            evidence=trial(pack,seed,5)
+                            if result["backend"]=="ollama" and not evidence["state_changes"]:raise ValueError("No state changes in hourly trial")
+                        except ValueError as exc:
+                            raise GenesisPlanError("Living clock validation failed",
+                                "Living clock exceeded the validated workload or produced no changes. Choose the original daily clock or reduce capacity and review the schedule.") from exc
+                        return {**result,"pack":pack,
+                                "warning":result.get("warning","")+" (Planner evidence before timing conversion; see the new trial below.)",
+                                "clock_warning":"Pure movement rules (interval 1) scheduled every 2 hours; other rules keep daily intervals. Review and test the new pack.",
+                                "trial":{"days":5,"exact_replay":evidence["exact_replay"],"state_changes":evidence["state_changes"],"crowding_alerts":evidence["crowding_alerts"]}}
                 elif op in ("requirements","architect"):
                     prompt=validate_prompt(req["prompt"]);model=req["model"]
                     number(seed,0,2**63-ARCHITECT_SEEDS,"first seed")
@@ -86,6 +107,12 @@ class GenesisStudio:
                 w=GenesisWorld(req["pack"],req["seed"]);self.revision=self.store.create(w);self.world=w;return self.state()
             if not self.world or type(req["revision"]) is not int or req["revision"]!=self.revision:raise ConflictError("Stale revision")
             if op=="step":self.running=False;self.advance(number(req["days"],1,10,"days"))
+            if op=="step_hour":
+                if not self.world.hourly:raise ValueError("Legacy daily clock")
+                self.running=False;self.advance(1,hours=True)
+            if op=="speed":
+                if not self.world.hourly or type(req["value"]) is not int or req["value"] not in (1,2,5,10):raise ValueError("Invalid living clock speed")
+                self.speed=req["value"]
             if op=="run":
                 if type(req["enabled"]) is not bool:raise ValueError("Expected boolean")
                 self.running=req["enabled"]

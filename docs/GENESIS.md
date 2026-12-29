@@ -17,7 +17,9 @@ without any model: choose World War VI, Zombie outbreak, Farming village or
 Crystal workshop, or author custom guided rules. Select Legacy offline examples
 for the original zombie/farming presets, or Local Ollama for free-form fictional
 descriptions. Generate, inspect/modify the pack, run a trial, then create the
-world. Neither model-free mode interprets arbitrary natural-language prose.
+world. Studio's recommended Living clock expands eligible pure movement into
+hourly schedules in the reviewed pack; switch **Simulation clock** to Original
+daily clock to generate the original format. Neither model-free mode interprets arbitrary natural-language prose.
 The model may produce invalid or irrelevant drafts; validation and a short
 simulation trial reject invalid or inert output, not every semantic error.
 AI is used before world creation, never inside a tick.
@@ -231,6 +233,83 @@ paths have no navigation effect. The inspector shows actual recent causal
 events for a selected entity. Existing saves retain their original mechanics:
 generate a fresh farming pack and use a new database to see the new routines.
 
+## Living clock (format 2, development preview)
+
+New Studio generations default to a **Living clock**, which converts the
+validated, original daily pack into schema 2 before its five-day trial.
+No Ollama or new dependency is needed. On a previously imported daily pack,
+click **Enable living clock on imported pack**, review the schedule in the
+visual editor or JSON, and trial it again. The World Architect verifies its
+original schema-1 draft; changing its clock changes the pack and invalidates
+that evidence. Re-verify the modified pack through the CLI.
+
+The clock is deterministic integer time: 24 simulated hours per day. Day is
+elapsed full days starting at Day 0; hour is 00–23. A single hourly tick can
+execute eligible, prioritized rules; a spawned or converted entity can act
+in its new type on a subsequent tick. At normal playback speed Studio advances
+one simulated hour per approximately one wall-clock second. **+1 hour** and
+**+1 day** pause and step by 1 or 24 hours respectively. **1×, 2×, 5×, 10×**
+execute 1, 2, 5 or 10 hourly ticks per server update; fast playback may skip
+intermediate *visual* snapshots, never engine rules. The speed setting is
+session-only. The chronicle and inspector indicate actual event hours.
+Day/night coloring is presentation only, not a gameplay visibility system.
+
+Schema 2 has all the original fields plus an explicit clock object, e.g.:
+
+```json
+{"movement":[{"rule":"walk_to_depot","hours":2,"start":6,"end":19}],
+ "daily":[{"rule":"rest","hour":22}]}
+```
+
+- Every entry refers to one existing rule ID, without duplicates. Hours
+  are integer 0–23, movement interval 1–24 hours; windows are inclusive and
+  may wrap midnight (22–04). A movement rule is due at its window start and
+  each interval within that window. Different movement rules can have
+  different speeds or working hours; overnight schedules are explicit.
+- Only pure `approach`, `wander` and/or `disperse` rules with original
+  interval 1 can be accelerated. A rule combining movement with an attribute
+  change, transfer, conversion, spawn, removal or emission **remains daily**.
+  By default the upgrader schedules eligible pure movements every two hours,
+  all day. It does not generate new behaviors automatically. If a mixed
+  rule needs an hourly path, author a separate pure movement rule after
+  reviewing the semantics.
+- Daily rules keep their original interval and run at 00:00 unless an
+  explicit daily hour is specified. An hour greater than zero belongs to the
+  day ending at the next midnight. Thus each daily rule is evaluated at most
+  once in each eligible calendar day, even if the clock advances quickly.
+  Daily rules still obey authored conditions/chance/priority; a faster path
+  can change when participants meet and which actions are eligible.
+- The original work ceiling now accounts for worst-case repeated movement
+  scans and repeated solo schedules, including aggregate trial/lab budgets.
+  Oversized clock conversions fail visibly rather than silently skipping
+  rules. Event history remains the same bounded chronological causal journal.
+- Schema-1 packs and `evercore-genesis-1` saves remain byte-exact in replay
+  and keep their once-per-day clock. The schema-2 clock and event timestamps
+  use the separate `evercore-genesis-2` save format, including mid-day save,
+  reload and backup. No automatic migration of immutable worlds is attempted.
+
+CLI/API:
+
+```sh
+python -m evercore genesis plan --prompt "Zombie outbreak" --backend native --out daily.json
+python -m evercore genesis living-clock daily.json --hours 2 --out living.json
+python -m evercore genesis trial living.json --days 5
+python -m evercore genesis create living.db living.json
+python -m evercore genesis run living.db --hours 1
+python -m evercore genesis watch living.db --hourly --interval 1
+python -m evercore genesis studio living.db
+```
+
+Python: `GenesisWorld.advance_hours(n)` advances a schema-2 world by `n`
+integer hours; `advance(days)` still advances complete 24-hour durations.
+Clock conversion always creates a new reviewed pack: existing saves may be
+exported into a new pack and new database, not modified in place.
+
+The feature is not a minute-by-minute physics or pathfinding system. It
+does not automatically invent sleeping, trading trips, vehicle acceleration
+or work hours; schedules and rules define those mechanics. Cadence is
+per rule, not a globally hardcoded scenario or role.
+
 ## Mechanics language (format 1)
 
 Root object: schema=1, name, width/height (2–64), capacity (1–1024), types,
@@ -273,7 +352,8 @@ physics simulation, or full classic quest subsystem.
 ## Testing and balancing
 
 Trial executes two independent deterministic worlds and compares canonical
-digests; reports daily populations, rule activations, observable changes,
+digests; for a living clock it advances all 24 substeps in each day and
+reports day-boundary populations (not every intermediate peak), rule activations, observable changes,
 inactive rules and capacity limits. Rule activation counts include all emitted
 events during the trial, not only the retained journal; observable changes
 exclude emit-only events. Python callers can inspect `GenesisWorld.last_activity`

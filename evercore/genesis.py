@@ -15,6 +15,8 @@ MAX_EVENTS = 2048
 MAX_DAY = 365000
 MAX_BATCH = 100
 MAX_WORK = 4_000_000
+HOURS_PER_DAY = 24
+MOVEMENT_OPS = ("approach", "wander", "disperse")
 OPS = ("add", "set", "transfer", "approach", "wander", "disperse", "convert", "spawn", "remove", "emit")
 CMP = {"eq": lambda a,b:a==b, "ne":lambda a,b:a!=b, "lt":lambda a,b:a<b,
        "le":lambda a,b:a<=b, "gt":lambda a,b:a>b, "ge":lambda a,b:a>=b}
@@ -47,16 +49,54 @@ def array(v, lo, hi):
 def canonical(v):
     return json.dumps(v,ensure_ascii=True,sort_keys=True,separators=(",",":"),allow_nan=False)
 
+def _movement_repeats(entry):
+    return ((entry["end"]-entry["start"])%HOURS_PER_DAY)//entry["hours"]+1
+
 def interaction_work(spec):
-    """Worst-case quadratic scans, including each crowd-dispersal effect."""
-    return sum(bool(r["target"]) + sum(e["op"] == "disperse" for e in r["effects"])
-               for r in spec["rules"])
+    """Worst-case quadratic scans per day, including each repeated movement."""
+    clock=spec.get("clock",{})
+    repeats={e["rule"]:_movement_repeats(e) for e in clock.get("movement",[])}
+    scans=sum(repeats.get(r["id"],1)*(bool(r["target"])+sum(e["op"]=="disperse" for e in r["effects"]))
+              for r in spec["rules"])
+    # Bound repeated solo work as well in new packs, without changing schema 1.
+    return max(scans,max(repeats.values(),default=0))
+
+def _pure_movement(rule):
+    return rule["interval"]==1 and all(e["op"] in MOVEMENT_OPS for e in rule["effects"])
+
+def _validate_clock(clock,rules):
+    shape(clock,"movement daily","clock")
+    by_id={r["id"]:r for r in rules};seen=set()
+    for key in ("movement","daily"):
+        for entry in array(clock[key],0,MAX_RULES):
+            shape(entry,"rule hours start end" if key=="movement" else "rule hour","clock schedule")
+            rid=ident(entry["rule"])
+            if rid not in by_id or rid in seen:raise ValueError("Unknown or duplicate scheduled rule")
+            seen.add(rid)
+            if key=="movement":
+                if not _pure_movement(by_id[rid]):raise ValueError("Hourly schedule requires a daily pure movement rule")
+                number(entry["hours"],1,HOURS_PER_DAY,"movement hours")
+                number(entry["start"],0,23,"movement start hour")
+                number(entry["end"],0,23,"movement end hour")
+            else:number(entry["hour"],0,23,"daily hour")
+
+def living_clock(spec,hours=2):
+    """Build a new pack, never mutate an old save or accelerate non-movement effects."""
+    number(hours,1,HOURS_PER_DAY,"movement hours")
+    pack=validate(spec)
+    if pack["schema"]!=1:raise ValueError("Pack already has a living clock; edit its schedule")
+    pack["schema"]=2
+    pack["clock"]={"movement":[{"rule":r["id"],"hours":hours,"start":0,"end":23}
+                               for r in pack["rules"] if _pure_movement(r)],"daily":[]}
+    return validate(pack)
 
 
 def validate(spec):
     """Validate all references, domains and action semantics before execution."""
-    shape(spec,"schema name width height capacity types groups rules","mechanics pack")
-    number(spec["schema"],1,1,"schema"); label(spec["name"])
+    if not isinstance(spec,dict):raise ValueError("Invalid mechanics pack fields")
+    schema=spec.get("schema")
+    shape(spec,"schema name width height capacity types groups rules"+(" clock" if type(schema) is int and schema==2 else ""),"mechanics pack")
+    number(schema,1,2,"schema"); label(spec["name"])
     for k in ("width","height"): number(spec[k],2,64,k)
     cap=number(spec["capacity"],1,MAX_ENTITIES,"capacity")
     types={}
@@ -125,7 +165,8 @@ def validate(spec):
         # Removing/converting a subject invalidates subsequent field references.
         for e in r["effects"][:-1]:
             if e["op"] in ("convert","remove"): raise ValueError("Convert/remove must be final effect")
-    # Worst-case target scans are bounded independently of actual populations.
+    if schema==2:_validate_clock(spec["clock"],spec["rules"])
+    # Worst-case target scans per full day (including substeps) remain bounded.
     if cap*cap*interaction_work(spec)>MAX_WORK:
         raise ValueError("Target-search work budget exceeded; reduce capacity or interaction rules")
     return deepcopy(spec)
@@ -134,7 +175,12 @@ class GenesisWorld:
     def __init__(self,spec,seed=42):
         self._spec=validate(spec)
         self.seed=number(seed,0,2**63-1,"seed")
-        self.day=0; self.next_id=1; self.next_event=1; self.entities={}; self.events=[]
+        self.day=0; self.hour=0; self.next_id=1; self.next_event=1; self.entities={}; self.events=[]
+        self.hourly=self._spec["schema"]==2
+        clock=self._spec.get("clock",{})
+        self._movement={e["rule"]:e for e in clock.get("movement",[])}
+        self._daily_hours={e["rule"]:e["hour"] for e in clock.get("daily",[])}
+        self._rules=sorted(self._spec["rules"],key=lambda r:(-r["priority"],r["id"]))
         # Bounded, transient telemetry: one counter per rule, never persisted.
         self._activity=None
         self._last_activity={"active_rules":{},"state_changes":{}}
@@ -156,7 +202,9 @@ class GenesisWorld:
 
     def _roll(self,n,salt,mod):
         # Hash-based randomness avoids platform-specific RNG state and wall clock.
-        return int.from_bytes(hashlib.sha256(f"{self.seed}:{self.day}:{n}:{salt}".encode()).digest()[:8],"big")%mod
+        stamp=f"{self.seed}:{self.day}:{n}:{salt}"
+        if self.hourly and self.hour:stamp+=f":hour:{self.hour}"
+        return int.from_bytes(hashlib.sha256(stamp.encode()).digest()[:8],"big")%mod
 
     def _position(self,x,y):
         return max(0,min(self._spec["width"]-1,x)),max(0,min(self._spec["height"]-1,y))
@@ -176,9 +224,11 @@ class GenesisWorld:
             active,state_changes=self._activity
             active[r["id"]]+=1
             if changed:state_changes[r["id"]]+=1
-        self.events.append({"id":eid,"day":self.day,"rule":r["id"],"label":r["label"],
-                            "actor":actor["id"],"target":target["id"] if target else 0,
-                            "parents":sorted(set(parents)-{0}),"changes":changed})
+        event={"id":eid,"day":self.day,"rule":r["id"],"label":r["label"],
+               "actor":actor["id"],"target":target["id"] if target else 0,
+               "parents":sorted(set(parents)-{0}),"changes":changed}
+        if self.hourly:event["hour"]=self.hour
+        self.events.append(event)
         for n in {actor["id"],target["id"] if target else 0}|{c["id"] for c in changed}:
             if n in self.entities: self.entities[n]["last"]=eid
         # Bounded history. Drop stale pointers and prune parents to retained evidence.
@@ -248,12 +298,30 @@ class GenesisWorld:
 
     def _day(self):
         self.day+=1
-        # Snapshot cohort for each day. Spawned/converted entities can act next day
-        # only in their original type; one successful rule per actor per priority.
+        self._execute(r for r in self._rules if self.day%r["interval"]==0)
+
+    def _hour_due(self,r):
+        movement=self._movement.get(r["id"])
+        if movement is not None:
+            elapsed=(self.hour-movement["start"])%HOURS_PER_DAY
+            return elapsed<=(movement["end"]-movement["start"])%HOURS_PER_DAY and elapsed%movement["hours"]==0
+        hour=self._daily_hours.get(r["id"],0)
+        # A daily rule belongs to the day ending at the next midnight, or
+        # the day that just ended at 00:00. Every 24h it can execute at most once.
+        return self.hour==hour and (self.day+bool(hour))%r["interval"]==0
+
+    def _tick_hour(self):
+        self.hour+=1
+        if self.hour==HOURS_PER_DAY:self.hour=0;self.day+=1
+        due=[r for r in self._rules if self._hour_due(r)]
+        if due:self._execute(due)
+
+    def _execute(self,rules):
+        # Snapshot cohort per scheduled tick. Spawned/converted entities can act
+        # at the next tick; one successful rule per actor per priority.
         cohort={n:e["type"] for n,e in self.entities.items()}
         occupied=set(); converted=set()
-        for r in sorted(self._spec["rules"],key=lambda r:(-r["priority"],r["id"])):
-            if self.day%r["interval"]: continue
+        for r in rules:
             ids=list(self.entities)
             for n in ids:
                 a=self.entities.get(n)
@@ -276,39 +344,58 @@ class GenesisWorld:
         self._trim()
 
     def advance(self,days=1):
-        number(days,1,MAX_BATCH,"days"); number(self.day+days,1,MAX_DAY,"final day")
-        if days*self._spec["capacity"]**2*max(1,interaction_work(self._spec))>MAX_WORK*4:
+        number(days,1,MAX_BATCH,"days")
+        if self.hourly:return self.advance_hours(days*HOURS_PER_DAY)
+        number(self.day+days,1,MAX_DAY,"final day")
+        return self._advance_batch(days,days,self._day)
+
+    def advance_hours(self,hours=1):
+        if not self.hourly:raise ValueError("This pack uses the original daily clock")
+        number(hours,1,MAX_BATCH*HOURS_PER_DAY,"hours")
+        number(self.day*HOURS_PER_DAY+self.hour+hours,1,MAX_DAY*HOURS_PER_DAY,"final hour")
+        return self._advance_batch(hours,(hours+HOURS_PER_DAY-1)//HOURS_PER_DAY,self._tick_hour)
+
+    def _advance_batch(self,steps,budget_days,tick):
+        if budget_days*self._spec["capacity"]**2*max(1,interaction_work(self._spec))>MAX_WORK*4:
             raise ValueError("Advance work budget exceeded; use smaller batches")
-        # Copy mutable state; failed batches must not partially advance.
-        old=(self.day,self.next_id,self.next_event,deepcopy(self.entities),deepcopy(self.events))
+        # Copy mutable state; failed batches must not partially advance the clock.
+        old=(self.day,self.hour,self.next_id,self.next_event,deepcopy(self.entities),deepcopy(self.events))
         active,state_changes=Counter(),Counter()
         self._activity=(active,state_changes)
         try:
-            for _ in range(days):self._day()
+            for _ in range(steps):tick()
         except Exception:
-            self.day,self.next_id,self.next_event,self.entities,self.events=old;raise
+            self.day,self.hour,self.next_id,self.next_event,self.entities,self.events=old;raise
         finally:
             self._activity=None
         self._last_activity={"active_rules":dict(active),"state_changes":dict(state_changes)}
         return self.summary()
 
     def snapshot(self):
-        return deepcopy({"format":"evercore-genesis-1","spec":self._spec,"seed":self.seed,"day":self.day,
-                         "next_id":self.next_id,"next_event":self.next_event,
-                         "entities":list(self.entities.values()),"events":self.events})
+        data={"format":"evercore-genesis-2" if self.hourly else "evercore-genesis-1",
+              "spec":self._spec,"seed":self.seed,"day":self.day,
+              "next_id":self.next_id,"next_event":self.next_event,
+              "entities":list(self.entities.values()),"events":self.events}
+        if self.hourly:data["hour"]=self.hour
+        return deepcopy(data)
 
     def digest(self):return hashlib.sha256(canonical(self.snapshot()).encode()).hexdigest()
 
     def summary(self):
-        return {"name":self._spec["name"],"day":self.day,"counts":dict(Counter(e["type"] for e in self.entities.values())),
+        result={"name":self._spec["name"],"day":self.day,"counts":dict(Counter(e["type"] for e in self.entities.values())),
                 "population":len(self.entities),"events":self.next_event-1,"digest":self.digest()}
+        if self.hourly:result["hour"]=self.hour
+        return result
 
     @classmethod
     def restore(cls,snapshot):
-        shape(snapshot,"format spec seed day next_id next_event entities events","snapshot")
-        if snapshot["format"]!="evercore-genesis-1":raise ValueError("Unknown Genesis save format")
+        if not isinstance(snapshot,dict) or snapshot.get("format") not in ("evercore-genesis-1","evercore-genesis-2"):raise ValueError("Unknown Genesis save format")
+        hourly=snapshot["format"]=="evercore-genesis-2"
+        shape(snapshot,"format spec seed day next_id next_event entities events"+(" hour" if hourly else ""),"snapshot")
         w=cls(snapshot["spec"],snapshot["seed"])
+        if hourly!=w.hourly:raise ValueError("Clock/save format mismatch")
         w.day=number(snapshot["day"],0,MAX_DAY,"day")
+        if hourly:w.hour=number(snapshot["hour"],0,0 if w.day==MAX_DAY else 23,"hour")
         w.next_id=number(snapshot["next_id"],1,2**63-1,"next entity")
         w.next_event=number(snapshot["next_event"],1,2**63-1,"next event")
         w.entities={}
@@ -327,11 +414,14 @@ class GenesisWorld:
             if n<=previous:raise ValueError("Unordered or duplicate entity")
             w.entities[n]=deepcopy(e);previous=n
         events=array(snapshot["events"],0,MAX_EVENTS)
-        known=set(); previous_day=0; rules={r["id"]:r["label"] for r in w._spec["rules"]}
+        known=set(); previous_time=0; rules={r["id"]:r["label"] for r in w._spec["rules"]}
         for i,e in enumerate(events):
-            shape(e,"id day rule label actor target parents changes","event")
+            shape(e,"id day rule label actor target parents changes"+(" hour" if hourly else ""),"event")
             number(e["id"],w.next_event-len(events)+i,w.next_event-len(events)+i,"event id")
-            number(e["day"],max(1,previous_day),w.day,"event day");previous_day=e["day"]
+            if hourly:
+                day=number(e["day"],0,w.day,"event day");hour=number(e["hour"],0,23,"event hour")
+                previous_time=number(day*HOURS_PER_DAY+hour,max(1,previous_time),w.day*HOURS_PER_DAY+w.hour,"event time")
+            else:previous_time=number(e["day"],max(1,previous_time),w.day,"event day")
             if not isinstance(e["rule"],str) or rules.get(e["rule"])!=e["label"]:raise ValueError("Unknown event rule")
             number(e["actor"],1,w.next_id-1,"actor");number(e["target"],0,w.next_id-1,"target")
             parents=array(e["parents"],0,2)

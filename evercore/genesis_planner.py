@@ -184,6 +184,7 @@ def plan(prompt,backend="ollama",model="qwen3:4b",seed=42,port=11434,timeout=120
             "options":{"temperature":0.1,"seed":(seed+int(retry))%(2**31),"num_ctx":8192,"num_predict":4096}}).encode()
         try:
             pack=validate(client._chat(payload))
+            if pack["schema"]!=1:raise ValueError("Model must return the requested schema 1")
             # Verify executable behavior and replay before accepting AI output.
             result=trial(pack,seed,5)
             if not result["state_changes"]:raise ValueError("No observable state changes in trial")

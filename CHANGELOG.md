@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Introduce opt-in Genesis schema 2 with a deterministic 24-hour clock, configurable bounded pure-movement schedules, daily hour overrides, hourly saves/replay, and Studio step/speed/time-of-day controls. New Studio generations offer the living clock by default with fresh trial evidence; existing daily packs/saves and model acceptance retain their original format and semantics.
+- Correct the animation browser smoke wait to use bounded direct evaluation under the unchanged strict CSP.
+
 - Animate Genesis isometric entities between observed simulation positions with bounded, role-specific walking/shambling/robot/animal poses, direction, smooth retargeting, and reduced-motion controls. Cache terrain drawing; keep tactical and saved coordinates authoritative.
 
 - Replace the fixed grass-and-crossroads illustration with seed-stable, scenario-specific procedural scenery and layouts, automatic or manually selected map themes, and visual-only geography. Existing world mechanics and saves remain unchanged.

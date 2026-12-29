@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 import tempfile
 import threading
+import time
 from unittest.mock import patch
 from evercore.genesis_planner import apocalypse, entity, group, rule, effect
 from evercore.genesis_studio import GenesisStudio
@@ -33,6 +34,7 @@ def main():
                         violations.extend(report["violations"])
                     scan("Genesis creator desktop")
                     expect(page.locator("#backend")).to_have_value("native")
+                    expect(page.locator("#clock-mode")).to_have_value("living")
                     expect(page.locator("#model")).not_to_be_visible()
                     # A default built-in generation must not call Ollama.
                     with patch("evercore.genesis_planner.OllamaPlanner",side_effect=AssertionError("Unexpected model")):
@@ -40,6 +42,8 @@ def main():
                         expect(page.locator("#pack")).not_to_have_value("",timeout=15000)
                         expect(page.locator("#prompt")).to_have_value(re.compile(r"World: World War VI"))
                         expect(page.locator("#result")).to_contain_text('"backend": "native"')
+                        assert page.evaluate("() => JSON.parse($('pack').value).schema") == 2
+                        assert page.evaluate("() => JSON.parse($('pack').value).clock.movement.length") > 0
                     page.locator("#prompt").fill("Create an arbitrary unsupported universe")
                     page.get_by_role("button",name="Generate mechanics").click()
                     expect(page.locator("#result")).to_contain_text("Line 1:",timeout=15000)
@@ -98,6 +102,8 @@ def main():
                     page.set_viewport_size({"width":1200,"height":900})
                     page.get_by_role("button",name="Create world").click()
                     expect(page.locator("#title")).to_have_text("The Last Dawn")
+                    expect(page.locator("#step-hour")).to_be_disabled()
+                    expect(page.locator("#clock-speed")).to_be_disabled()
                     expect(page.locator("#map-motion")).to_have_value("smooth")
                     # Record frames from the real animation scheduler on a real
                     # engine step, not just a synthetic interpolation function.
@@ -114,7 +120,10 @@ def main():
                     }""")
                     page.get_by_role("button",name="+1 day").click()
                     expect(page.locator("#day")).to_contain_text("Day 1")
-                    page.wait_for_function("!mapFrame && window.motionFrames.some(f=>f.progress===1)",timeout=10000)
+                    deadline=time.monotonic()+10
+                    while not page.evaluate("() => !mapFrame && window.motionFrames.some(f=>f.progress===1)"):
+                        assert time.monotonic()<deadline,"Animation did not settle"
+                        time.sleep(.05)
                     frames=page.evaluate("window.motionFrames")
                     assert len({(f["x"],f["y"]) for f in frames})>=3,frames
                     assert any(0<f["progress"]<1 and (f["x"],f["y"])!=(f["endX"],f["endY"]) for f in frames),frames
@@ -229,6 +238,51 @@ def main():
                     expect(page.locator("#map-motion")).to_have_value("instant")
                     assert not page.evaluate("mapFrame || mapMotion.size")
                     assert not errors,errors
+                    # A separate fresh world exercises the live clock while
+                    # retaining the original daily-world browser acceptance.
+                    timed=GenesisStudio(Path(d)/"timed.db")
+                    with make_server(timed,0,genesis=True) as server2:
+                        thread2=threading.Thread(target=server2.serve_forever,daemon=True);thread2.start()
+                        try:
+                            page2=browser.new_page(viewport={"width":1200,"height":900},bypass_csp=bool(args.axe_script))
+                            errors2=[];page2.on("pageerror",lambda e:errors2.append(str(e)))
+                            page2.goto(f"http://127.0.0.1:{server2.server_port}/")
+                            pack={"schema":1,"name":"Hourly courier","width":16,"height":8,"capacity":12,
+                                  "types":[entity("courier","Courier"),entity("depot","Depot")],
+                                  "groups":[group("courier",1,0,1),group("depot",1,10,1)],
+                                  "rules":[rule("walk","Travel to depot","courier",[effect("approach")],target="depot",radius=16)]}
+                            page2.locator("#pack").fill(json.dumps(pack))
+                            page2.locator("#living-clock").click()
+                            expect(page2.locator("#result")).to_contain_text("Living clock enabled")
+                            expect(page2.locator("#editor")).to_contain_text("Living clock schedules")
+                            page2.get_by_role("button",name="Create world").click()
+                            expect(page2.locator("#day")).to_have_text("Day 0 · 00:00 · Paused")
+                            page2.get_by_role("button",name="+1 hour").click()
+                            expect(page2.locator("#day")).to_contain_text("01:00")
+                            assert page2.evaluate("() => state.world.entities[0].x")==0
+                            page2.get_by_role("button",name="+1 hour").click()
+                            expect(page2.locator("#day")).to_contain_text("02:00")
+                            assert page2.evaluate("() => state.world.entities[0].x")==1
+                            assert page2.evaluate("() => mapMotion.size")>0
+                            expect(page2.locator("#rules")).to_contain_text("every 2h")
+                            expect(page2.locator("#events")).to_contain_text("02:00")
+                            page2.locator("#clock-speed").select_option("5")
+                            deadline=time.monotonic()+5
+                            while not page2.evaluate("() => state.speed===5"):
+                                assert time.monotonic()<deadline,"Speed setting not applied"
+                                time.sleep(.05)
+                            page2.get_by_role("button",name="Run",exact=True).click()
+                            expect(page2.locator("#day")).to_contain_text("Running")
+                            timed.tick()
+                            expect(page2.locator("#day")).to_contain_text("07:00")
+                            assert page2.evaluate("() => state.world.entities[0].x")==3
+                            page2.get_by_role("button",name="Pause").click()
+                            expect(page2.locator("#day")).to_contain_text("Paused")
+                            page2.reload()
+                            expect(page2.locator("#day")).to_contain_text("07:00")
+                            assert not errors2,errors2
+                            page2.close()
+                        finally:server2.shutdown();thread2.join()
                     browser.close()
             finally:server.shutdown();thread.join()
     assert not violations,violations

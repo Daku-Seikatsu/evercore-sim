@@ -272,6 +272,7 @@ def architect(prompt, contract, model="qwen3:4b", seed=42, port=11434, timeout=1
         if feedback is not None:request["repair_feedback"]=feedback
         try:
             pack=validate(_chat(client,instructions,request,mechanics_schema(),seed+attempt,4096))
+            if pack["schema"]!=1:raise ValueError("Model must return the requested schema 1")
             result=verify_contract(pack,contract,seed)
         except (ValueError,TypeError,RecursionError) as exc:
             # Validation messages are controlled; do not echo arbitrary model text.

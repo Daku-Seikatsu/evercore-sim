@@ -3,3 +3,5 @@
 .legend-0{color:#91e3a2}.legend-1{color:#efb07b}.legend-2{color:#ed777e}.legend-3{color:#a9b5fc}.legend-4{color:#f0df82}.legend-5{color:#70d6dd}.legend-6{color:#d5a1ee}.legend-7{color:#c8d0d1}.legend-8{color:#ff95c0}.legend-9{color:#9cb2ff}.legend-10{color:#9ee3dc}.legend-11{color:#cddc65}.legend-12{color:#d6a885}.legend-13{color:#9fa7ad}.legend-14{color:#7bcd64}.legend-15{color:#f1b7ff}
 
 .map-controls{grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;margin-bottom:10px}@media(max-width:760px){.map-controls{grid-template-columns:1fr}}.map-controls label{margin:0}.map-controls button{margin-bottom:0}.map-note{font-size:12px;margin:8px 0 12px}#architect-status{overflow-wrap:anywhere}
+
+.clock-speed{margin:0;display:flex;align-items:center;gap:8px}.clock-speed select{min-width:70px;width:auto}
