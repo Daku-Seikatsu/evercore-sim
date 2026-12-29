@@ -113,17 +113,93 @@ function nextActivityCues(previous,current,existing,now,enabled=true){
  const added=chosen.map(a=>({activity:a,start:now,duration:a.kind==="conversation"?2100:950}));
  return [...added,...active].slice(0,12);
 }
-function drawActivityCues(ctx,project,s,W,H,cues,now){
+// Presentation only: the active event supplies pose, direction and participant
+// IDs. An entity that has left the recorded cell never acts out a stale event.
+function activityPoses(cues,now,project,entities=null){
+ const poses=new Map(),priority={hit:6,attack:5,changed:5,help:4,receive:3,give:3,rest:3,work:3,speak:2,listen:1};
+ function set(person,other,action,strength){
+  if(!person)return;
+  if(entities){const current=entities.get(person.id);
+   if(!current||current.x!==person.x||current.y!==person.y||action!=="changed"&&current.type!==person.type)return;
+  }
+  const prior=poses.get(person.id);
+  // Reciprocal combat can contain both a verified attack and hit in one
+  // snapshot. Keep one attack gesture with a brief overlay reaction.
+  if(prior?.action==="attack"&&action==="hit"){prior.reactionStrength=Math.max(prior.reactionStrength||0,strength);return}
+  const reactionStrength=prior?.action==="hit"&&action==="attack"?prior.strength:0;
+  if(prior&&priority[prior.action]>=priority[action]&&!reactionStrength)return;
+  const [x]=project(person.x+.5,person.y+.5),[to]=other?project(other.x+.5,other.y+.5):[x];
+  poses.set(person.id,{cellX:person.x,cellY:person.y,cellType:person.type,action,strength,reactionStrength,facing:to===x?null:to>x?1:-1});
+ }
+ for(const c of cues){
+  if(now<c.start||now>=c.start+c.duration)continue;
+  const a=c.activity,t=(now-c.start)/c.duration,k=Math.sin(Math.PI*t);
+  if(a.kind==="combat"){
+   set(a.actor,a.target,"attack",k);
+   if(t>.13)set(a.target,a.actor,"hit",Math.sin(Math.PI*(t-.13)/.87));
+  }else if(a.kind==="conversation"){
+   const second=t>=.48;
+   set(second?a.target:a.actor,second?a.actor:a.target,"speak",k);
+   set(second?a.actor:a.target,second?a.target:a.actor,"listen",k);
+  }else if(a.kind==="exchange"){
+   set(a.source,a.destination,"give",k);set(a.destination,a.source,"receive",k);
+  }else if(a.kind==="aid"){
+   set(a.actor,a.target,"help",k);set(a.target,a.actor,"receive",k);
+  }else if(a.kind==="recovery"){
+   set(a.actor,a.target,"rest",k);set(a.target,a.actor,"help",k);
+  }else if(a.kind==="conversion")set(a.destination,a.source,"changed",k);
+  else if(a.kind==="production")set(a.actor,null,"work",k);
+ }
+ return poses;
+}
+function currentActivity(e,poses){
+ const action=poses.get(e.id);
+ return action&&action.cellX===e.x&&action.cellY===e.y&&(action.cellType===e.type||action.action==="changed")?action:null;
+}
+// Resolve a bounded, shared arrangement for visible entities on one cell.
+// The display coordinates are never written back to the entity or engine.
+function cellSlots(items,poses,actions,appearances,selectedId){
+ const groups=new Map();
+ for(const e of items){if(!groups.has(e.type))groups.set(e.type,[]);groups.get(e.type).push(e)}
+ const visible=[];
+ for(const group of groups.values()){
+  group.sort((a,b)=>a.id-b.id);
+  const rep=group.find(e=>e.id===selectedId)||group[0];
+  visible.push(...(group.length>3?group.filter(e=>e===rep||poses.get(e.id)?.moving||currentActivity(e,actions)):group));
+ }
+ const isStatic=e=>!characterRoles.has(appearances.get(e.type))&&appearances.get(e.type)!=="animal"&&!poses.get(e.id)?.moving;
+ visible.sort((a,b)=>Number(isStatic(b))-Number(isStatic(a))||a.id-b.id);
+ // Place a stationary prop in the centre and its visitors around it.
+ // With only two mobile characters, opposite slots are more readable.
+ const ring=[[-.32,.32],[.32,-.32],[-.32,-.32],[.32,.32],[-.43,0],[.43,0],[0,-.43],[0,.43]];
+ const slots=visible.length===1?[[0,0]]:visible.length===2&&!isStatic(visible[0])?ring:[[0,0],...ring];
+ // Dense animated crowds get a bounded set of smaller additional slots;
+ // at extreme density only population badges can represent every member.
+ for(const x of [-.42,-.21,0,.21,.42])for(const y of [-.42,-.21,0,.21,.42])
+  if(!slots.some(([a,b])=>Math.abs(a-x)<.06&&Math.abs(b-y)<.06))slots.push([x,y]);
+ return visible.map((e,i)=>({entity:e,dx:slots[i%slots.length][0],dy:slots[i%slots.length][1]}));
+}
+function drawActivityCues(ctx,project,s,W,H,cues,now,anchors=new Map()){
  const visible=cues.filter(c=>now>=c.start&&now<c.start+c.duration);
- const locate=e=>{const [x,y]=project(e.x+.5,e.y+.5);return [x,y-Math.max(5,s*.70)]};
+ const locate=e=>{const anchor=anchors.get(e.id);const [x,y]=anchor&&anchor.cellX===e.x&&anchor.cellY===e.y?[anchor.x,anchor.y]:project(e.x+.5,e.y+.5);return [x,y-Math.max(5,s*.70)]};
  const colors={combat:"#ffc15e",conversation:"#d7ecff",exchange:"#f0d17f",aid:"#8ff0bd",recovery:"#8ff0bd",conversion:"#d8bcff",production:"#f0d17f"};
+ const boxes=[],labels=[],combatTotals=new Map();
  function bubble(x,y,message,color){
-  if(x<-20||x>W+20||y<-20||y>H+20)return;
+  if(x<-20||x>W+20||y<-20||y>H+20||boxes.length>=6)return;
   ctx.font="bold 12px sans-serif";const text=message.length>38?message.slice(0,35)+"…":message;
-  const width=ctx.measureText(text).width+14,bx=Math.max(3,Math.min(W-width-3,x-width/2)),by=Math.max(4,Math.min(H-24,y-25));
-  ctx.fillStyle="#102622";ctx.fillRect(bx,by,width,20);
-  ctx.strokeStyle=color;ctx.lineWidth=1;ctx.strokeRect(bx,by,width,20);
-  ctx.fillStyle=color;ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(text,bx+width/2,by+10);
+  const width=ctx.measureText(text).width+14,height=20;
+  // Try nearby non-overlapping slots. If no readable slot exists, the full
+  // detail remains in Recent interactions rather than drawing unreadable text.
+  const options=[[0,-25],[0,-50],[-width/2-6,-25],[width/2+6,-25],[0,10],[0,-75]];
+  let box;
+  for(const [dx,dy] of options){
+   const bx=Math.max(3,Math.min(W-width-3,x-width/2+dx)),by=Math.max(4,Math.min(H-24,y+dy));
+   if(!boxes.some(b=>bx<b.x+b.w+3&&bx+width+3>b.x&&by<b.y+b.h+3&&by+height+3>b.y)){
+    box={x:bx,y:by,w:width,h:height};break;
+   }
+  }
+  if(!box)return;boxes.push(box);
+  labels.push({box,x,y,text,color,alpha:ctx.globalAlpha});
  }
  ctx.save();
  let conversations=0;
@@ -149,7 +225,26 @@ function drawActivityCues(ctx,project,s,W,H,cues,now){
   }
   const radius=Math.max(6,s*.30)*(1+t);
   ctx.beginPath();ctx.arc(tx,ty,radius,0,Math.PI*2);ctx.lineWidth=2;ctx.strokeStyle=color;ctx.stroke();
-  if(t>.15){const label=a.kind==="combat"?"−"+a.amount+" health":a.kind==="conversion"?"Changed":a.kind==="exchange"?"↔ "+a.amount+" "+a.attribute:"+"+a.amount+" "+a.attribute;bubble(tx,ty-t*12,label,color)}
+  if(t>.15){
+   if(a.kind==="combat"){
+    const key=a.destination.id+":"+a.day+":"+a.hour,prior=combatTotals.get(key);
+    if(prior){prior.amount+=a.amount;prior.count++}
+    else combatTotals.set(key,{amount:a.amount,count:1,x:tx,y:ty-t*12,color,alpha:ctx.globalAlpha});
+   }else{const label=a.kind==="conversion"?"Changed":a.kind==="exchange"?"↔ "+a.amount+" "+a.attribute:"+"+a.amount+" "+a.attribute;bubble(tx,ty-t*12,label,color)}
+  }
+ }
+ for(const hit of combatTotals.values()){ctx.globalAlpha=hit.alpha;bubble(hit.x,hit.y,"−"+hit.amount+" health"+(hit.count>1?" ("+hit.count+" hits)":""),hit.color)}
+ // All trails, pulses and leader lines are below all label backgrounds.
+ // This avoids a later effect drawing through an earlier damage label.
+ for(const {box,x,y,color,alpha} of labels){
+  const {x:bx,y:by,w,h}=box,tailX=Math.max(bx+4,Math.min(bx+w-4,x)),tailY=y>=by+h?by+h:by;
+  ctx.globalAlpha=alpha;strokeLine(ctx,[[tailX,tailY],[x,y]],color,1);
+ }
+ for(const {box,text,color,alpha} of labels){
+  const {x:bx,y:by,w,h}=box;ctx.globalAlpha=alpha;
+  ctx.fillStyle="#102622";ctx.fillRect(bx,by,w,h);
+  ctx.strokeStyle=color;ctx.lineWidth=1;ctx.strokeRect(bx,by,w,h);
+  ctx.font="bold 12px sans-serif";ctx.fillStyle=color;ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(text,bx+w/2,by+10);
  }
  ctx.restore();
 }
@@ -219,6 +314,13 @@ function strokeLine(ctx,points,color,width){
  ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=Math.max(.7,width);ctx.lineCap="round";ctx.lineJoin="round";
  points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.stroke();
 }
+function guardUniform(color){
+ // The authored entity type's existing legend colour is the accent. Distinct
+ // abstract markings remain readable without relying solely on hue.
+ const i=Math.max(0,palette.indexOf(color));
+ const mix=(other,t)=>"#"+[1,3,5].map(n=>Math.round(parseInt(color.slice(n,n+2),16)*t+parseInt(other.slice(n,n+2),16)*(1-t)).toString(16).padStart(2,"0")).join("");
+ return {shirt:mix("#34434e",.48),cap:mix("#43535e",.65),accent:color,marks:1+i%3,shape:i%2};
+}
 function drawCharacter(ctx,sx,sy,s,e,role,color,pose=null){
  // Oversized readable silhouettes anchored at the real entity cell.
  const shade=(visualHash(e.id,2)>>>0)%3,skin=["#e6bd92","#bd865d","#8e6048"][shade],hair=["#493628","#734a37","#302c30"][shade];
@@ -227,14 +329,21 @@ function drawCharacter(ctx,sx,sy,s,e,role,color,pose=null){
  if(zombie){face=horde?"#80936e":"#9cb48b";shirt=horde?"#433d54":["#65785e","#6e6c55","#75816c"][shade];pants="#4b5551";boots="#343a35"}
  if(infected){face="#c2bc91";shirt="#bd9259";pants="#615d50"}
  if(role==="survivor"){shirt=["#43776d","#667b49","#5b7382"][shade];pants="#605744"}
- if(role==="guard"){shirt="#6a7585";pants="#394751"}
+ const uniform=role==="guard"?guardUniform(color):null;
+ if(uniform){shirt=uniform.shirt;pants="#394751"}
  if(role==="medic"){shirt="#e7e6d8";pants="#53717b"}
  if(role==="farmer"){shirt="#d3a55d";pants="#627346"}
  if(role==="merchant"){shirt=["#ac6a52","#9471ad","#417d88"][shade];pants="#5f463b"}
  if(role==="worker"){shirt="#577c8b";pants="#535c59"}
  if(role==="mage"){shirt=["#785aa0","#437d91","#ad7850"][shade];pants="#473f59"}
  if(role==="mobile"){face="#c3cad1";shirt=color;pants="#3b4b55"}
- const g=gaitPose(role,pose),h=horde?1.20:1, x=(v)=>sx+v*s*h*g.facing,y=(v)=>sy+(v+(v<-.28?g.bob:0))*s*h;
+ const g=gaitPose(role,pose),action=pose?.action,k=Math.max(0,pose?.strength??0),reaction=Math.max(0,pose?.reactionStrength??0);
+ if(action){g.facing=pose.actionFacing??g.facing;
+  if(action==="hit"||action==="changed"){g.bob+=.11*k;g.stride*=.3;sx-=g.facing*s*.10*k}
+  if(reaction)g.bob+=.06*reaction;
+  if(action==="rest")g.bob+=.10*k;
+ }
+ const h=horde?1.20:1, x=(v)=>sx+v*s*h*g.facing,y=(v)=>sy+(v+(v<-.28?g.bob:0))*s*h;
  const line=(pts,c,w)=>strokeLine(ctx,pts.map(([a,b])=>[x(a),y(b)]),c,w*s*h);
  const oval=(a,b,rx,ry,c)=>ellipse(ctx,x(a),y(b),rx*s*h,ry*s*h,c);
  const shape=(pts,c,edge)=>poly(ctx,pts.map(([a,b])=>[x(a),y(b)]),c,edge);
@@ -247,7 +356,8 @@ function drawCharacter(ctx,sx,sy,s,e,role,color,pose=null){
   shape([[-.31,-1.42],[.31,-1.42],[.35,-1.04],[-.35,-1.04]],"#a5b8bf","#2e4650");
   shape([[-.23,-1.31],[.23,-1.31],[.23,-1.14],[-.23,-1.14]],"#243b45");
   oval(-.11,-1.22,.065,.045,"#7ff4fc");oval(.11,-1.22,.065,.045,"#7ff4fc");
-  line([[.05,-1.42],[.12,-1.61]],"#607980",.055);oval(.12,-1.61,.055,.055,"#7ff4fc");return
+  line([[.05,-1.42],[.12,-1.61]],"#607980",.055);oval(.12,-1.61,.055,.055,"#7ff4fc");
+  if(action==="attack"||action==="give"||action==="help"||action==="work")line([[.3,-.82],[.72,-.72-.10*k]],"#819ca3",.16);return
  }
  // Legs and boots: undead limp rather than standing like healthy civilians.
  line([[-.15,-.33],[-.21+g.stride,-.035-g.liftA]],pants,.18);
@@ -270,7 +380,15 @@ function drawCharacter(ctx,sx,sy,s,e,role,color,pose=null){
   if(shade===2&&role!=="guard"){oval(-.20,-1.22,.085,.15,hair);oval(.20,-1.22,.085,.15,hair)}
   if(infected){line([[-.15,-1.34],[.13,-1.24]],"#ece1c4",.065);oval(.15,-1.12,.04,.047,"#8d9b67");shape([[-.13,-.79],[.13,-.79],[.13,-.62],[-.13,-.62]],"#eac889","#61543c");line([[0,-.76],[0,-.66]],"#6f4935",.035)}
   if(role==="farmer"){oval(0,-1.34,.39,.085,"#c8ab62");oval(0,-1.44,.22,.12,"#e6ca80");line([[.43,-.06],[.49,-.91]],"#8a704a",.05);line([[.40,-.91],[.60,-.91]],"#adb4a7",.06)}
-  if(role==="guard"){oval(0,-1.37,.31,.13,"#87939a");shape([[-.28,-1.38],[.28,-1.38],[.23,-1.25],[-.23,-1.25]],"#647583");shape([[.25,-.87],[.53,-.84],[.51,-.48],[.38,-.38],[.23,-.5]],"#8b9ba7","#41545d");line([[.37,-.77],[.37,-.50]],"#d3dfe1",.045)}
+  if(uniform){
+   oval(0,-1.37,.31,.13,uniform.cap);
+   shape([[-.28,-1.38],[.28,-1.38],[.23,-1.25],[-.23,-1.25]],uniform.shirt);
+   line([[-.23,-1.34],[.23,-1.34]],uniform.accent,.06);
+   for(let i=0;i<uniform.marks;i++)line([[-.20+i*.13,-.83],[-.20+i*.13,-.70]],uniform.accent,.06);
+   if(uniform.shape)shape([[.12,-.66],[.21,-.75],[.30,-.66],[.21,-.57]],uniform.accent);
+   else oval(.21,-.66,.075,.075,uniform.accent);
+   if(action!=="attack"&&action!=="give"&&action!=="help"){shape([[.25,-.87],[.53,-.84],[.51,-.48],[.38,-.38],[.23,-.5]],"#8b9ba7","#41545d");line([[.37,-.77],[.37,-.50]],uniform.accent,.045)}
+  }
   if(role==="medic"){shape([[.19,-.60],[.52,-.60],[.52,-.31],[.19,-.31]],"#e9e3ce","#5e696a");line([[.34,-.55],[.34,-.36]],"#ae665d",.05);line([[.25,-.455],[.43,-.455]],"#ae665d",.05)}
   if(role==="merchant"){shape([[-.21,-.75],[.21,-.75],[.25,-.34],[-.25,-.34]],"#d5c1a1");shape([[.2,-.57],[.51,-.57],[.51,-.33],[.2,-.33]],"#a17948","#685335");oval(.35,-.59,.12,.06,"#b6c878")}
   if(role==="worker"){oval(0,-1.36,.31,.08,"#d1a04d");oval(0,-1.44,.21,.11,"#e7bd65");shape([[.20,-.65],[.50,-.65],[.50,-.33],[.20,-.33]],"#98744b","#594932")}
@@ -278,11 +396,31 @@ function drawCharacter(ctx,sx,sy,s,e,role,color,pose=null){
   if(role==="survivor"){line([[-.21,-.96],[.17,-.44]],"#c5b28b",.07);oval(.25,-.55,.08,.10,"#d2bc80")}
   if(role==="mobile"){shape([[-.12,-.83],[.12,-.83],[0,-.60]],"#d9e1df")}
  }
+ // Abstract fictional action poses. The held effect is emblematic, not a
+ // detailed real-world weapon model. All gestures require a recorded event.
+ if(action==="attack"){
+  const reach=.47+.25*k,level=-.72-.15*k;
+  line([[.28,-.89],[.43,-.78],[reach,level]],face,.14);
+  if(role==="guard"||role==="survivor"){
+   shape([[reach-.06,level-.09],[reach+.21,level-.09],[reach+.22,level+.04],[reach-.06,level+.04]],"#38434b","#27332e");
+   oval(reach+.24,level-.02,.056+.045*k,.055+.032*k,"#ffe1a0");
+  }else if(!zombie)oval(reach,level,.066,.07,"#ffdba2");
+ }else if(action==="give"||action==="receive"||action==="help"||action==="work"||action==="speak"){
+  const reach=.42+.20*k,level=action==="speak"?-.60-.20*k:-.60-.07*k;
+  line([[.28,-.85],[.39,-.72],[reach,level]],face,.13);
+  if(action==="give"||action==="receive")oval(reach,level,.10,.095,"#edd18b");
+  if(action==="help"){line([[reach-.07,level],[reach+.07,level]],"#b2e8ca",.06);line([[reach,level-.07],[reach,level+.07]],"#b2e8ca",.06)}
+ }
+ if(action==="hit"||action==="changed"||reaction){
+  oval(0,-.64,.27,.24,action==="changed"?"#dab6ff66":"#ffc86c55");
+  line([[-.24,-.89],[-.39,-.96]],face,.13);
+ }
 }
 // At a distant zoom, retain a readable animated silhouette without tracing
 // facial/accessory details smaller than a pixel on large bounded worlds.
 function drawDistantCharacter(ctx,x,y,s,e,role,color,pose){
- const g=gaitPose(role,pose),undead=role==="zombie"||role==="horde",robot=role==="robot",h=role==="horde"?1.2:1;
+ const g=gaitPose(role,pose),action=pose?.action; if(action)g.facing=pose.actionFacing??g.facing;
+ const undead=role==="zombie"||role==="horde",robot=role==="robot",h=role==="horde"?1.2:1;
  s*=h;const xx=v=>x+v*s*g.facing,yy=v=>y+v*s;
  const skins=["#e6bd92","#bd865d","#8e6048"],skin=undead?"#9cb48b":robot?"#a5b8bf":role==="infected"?"#c2bc91":skins[(visualHash(e.id,2)>>>0)%3];
  const shirts={zombie:"#65785e",horde:"#433d54",infected:"#bd9259",survivor:"#43776d",guard:"#6a7585",medic:"#e7e6d8",farmer:"#d3a55d",merchant:"#ac6a52",worker:"#577c8b",robot:"#758994",mage:"#785aa0"};
@@ -290,11 +428,14 @@ function drawDistantCharacter(ctx,x,y,s,e,role,color,pose){
  strokeLine(ctx,[[xx(.15),yy(-.36+g.bob)],[xx(.21-g.stride),yy(-g.liftB)]],"#394640",s*.16);
  const arm=undead?.61:.39;
  strokeLine(ctx,[[xx(-arm-g.arm),yy(-.65+g.bob)],[x,yy(-.84+g.bob)],[xx(arm+g.arm),yy(-.65+g.bob)]],skin,s*.13);
- ctx.fillStyle=Object.hasOwn(shirts,role)?shirts[role]:color;ctx.fillRect(x-s*.28,yy(-.96+g.bob),s*.56,s*.62);
+ ctx.fillStyle=role==="guard"?guardUniform(color).shirt:Object.hasOwn(shirts,role)?shirts[role]:color;ctx.fillRect(x-s*.28,yy(-.96+g.bob),s*.56,s*.62);
  if(robot){ctx.fillStyle=skin;ctx.fillRect(x-s*.26,yy(-1.42+g.bob),s*.52,s*.44)}
  else ellipse(ctx,x,yy(-1.18+g.bob),s*.25,s*.28,skin);
  if(undead||role==="guard"||role==="farmer"||role==="mage"||role==="worker")
-  ellipse(ctx,x,yy(-1.37+g.bob),s*(role==="farmer"||role==="mage"?.36:.26),s*.10,undead?"#465844":role==="guard"?"#87939a":role==="mage"?"#785aa0":"#d3b76d");
+  ellipse(ctx,x,yy(-1.37+g.bob),s*(role==="farmer"||role==="mage"?.36:.26),s*.10,undead?"#465844":role==="guard"?guardUniform(color).cap:role==="mage"?"#785aa0":"#d3b76d");
+ if(role==="guard")strokeLine(ctx,[[xx(-.18),yy(-.80)],[xx(.18),yy(-.80)]],color,s*.12);
+ if(action==="attack"||action==="give"||action==="help")strokeLine(ctx,[[xx(.2),yy(-.79)],[xx(.67),yy(-.75)]],skin,s*.14);
+ if(action==="hit")ellipse(ctx,x,yy(-.60),s*.26,s*.26,"#ffc86c66");
 }
 function drawAnimal(ctx,x,y,s,e,color,pose=null){
  const g=gaitPose("animal",pose),fur=["#9e7954","#bba37a","#69776e"][(visualHash(e.id,4)>>>0)%3],xx=v=>x+v*s*g.facing,yy=v=>y+v*s;
@@ -538,20 +679,14 @@ function isoMap(ctx,w,zoom,focus,override="auto",motions=new Map(),now=0,cues=[]
   covered.add(k);covered.add(Math.floor(pose.x+.5)+","+Math.floor(pose.y+.5));
  }
  const sprites=ground.scenery.filter(prop=>!covered.has(prop.cell)),mobile=movementTypes(w.spec),appearances=new Map(w.spec.types.map(t=>[t.id,appearanceFor(t,mobile.has(t.id))]));
- const badges=[];
- // Group badges count real destination cells. Moving members remain visible
- // until they arrive; settled crowds use the existing compact representation.
+ const badges=[],actions=activityPoses(cues,now,p,new Map(w.entities.map(e=>[e.id,e]))),anchors=new Map();
  for(const items of occupied.values()){
-  const groups=new Map();for(const e of items){if(!groups.has(e.type))groups.set(e.type,[]);groups.get(e.type).push(e)}
-  for(const group of groups.values()){
-   group.sort((a,b)=>a.id-b.id);
-   const representative=group.find(e=>e.id===selected)||group[0];
-   const visible=group.length>3?group.filter(e=>e===representative||poses.get(e.id).moving):group;
-   if(group.length>3){const [x,y]=p(representative.x+.5,representative.y+.5);badges.push([x,y+Math.max(3,scale)*.2,group.length])}
-   for(const e of visible){
-    const pose=poses.get(e.id),a=(visualHash(e.id,1)>>>0)%360*Math.PI/180,ring=.23*Math.sqrt((visualHash(e.id,2)>>>0)%101/100);
-    sprites.push({...e,x:pose.x+.5+Math.cos(a)*ring,y:pose.y+.5+Math.sin(a)*ring,pose});
-   }
+  if(items.length>3){const [x,y]=p(items[0].x+.5,items[0].y+.5);badges.push([x,y+Math.max(3,scale)*.25,items.length])}
+  for(const {entity:e,dx,dy} of cellSlots(items,poses,actions,appearances,selected)){
+   const pose=poses.get(e.id),action=currentActivity(e,actions);
+   const px=pose.x+.5+dx,py=pose.y+.5+dy;
+   const [ax,ay]=p(px,py);anchors.set(e.id,{cellX:e.x,cellY:e.y,x:ax,y:ay});
+   sprites.push({...e,x:px,y:py,pose:action?{...pose,action:action.action,strength:action.strength,actionFacing:action.facing,reactionStrength:action.reactionStrength}:pose});
   }
  }
  sprites.sort((a,b)=>(a.x+a.y)-(b.x+b.y)||a.x-b.x||a.id-b.id);
@@ -562,6 +697,12 @@ function isoMap(ctx,w,zoom,focus,override="auto",motions=new Map(),now=0,cues=[]
   if(e.scenery){drawScenery(ctx,sx,sy,s,e.scenery,theme,style);continue}
   const color=palette[w.spec.types.findIndex(t=>t.id===e.type)%palette.length],role=appearances.get(e.type)||"unknown";
   if(e.id===selected){ellipse(ctx,sx,sy+s*.1,s*.56,s*.24,"#f2e396");ellipse(ctx,sx,sy+s*.1,s*.43,s*.15,"#557247")}
+  const objectActive=e.pose.action&&!characterRoles.has(role)&&role!=="animal";
+  if(objectActive){
+   const k=e.pose.strength,ink=e.pose.action==="help"||e.pose.action==="rest"?"#8ff0bd":"#f0d17f";
+   ellipse(ctx,sx,sy+s*.07,s*(.65+.12*k),s*(.30+.07*k),ink+"55");
+   ctx.save();ctx.strokeStyle=ink;ctx.lineWidth=Math.max(1,s*.055);ctx.beginPath();ctx.ellipse(sx,sy+s*.06,s*(.58+.12*k),s*(.26+.07*k),0,0,Math.PI*2);ctx.stroke();ctx.restore();
+  }
   if(role==="market"){
    // Open timber stall, striped original fabric and produce boxes.
    const c=roof[(visualHash(e.id,0)>>>0)%roof.length],a=s*.81,b=s*.38,h=s*1.06;
@@ -614,7 +755,7 @@ function isoMap(ctx,w,zoom,focus,override="auto",motions=new Map(),now=0,cues=[]
   if(night||dusk){ctx.fillStyle=night?"#121c462e":"#bd784817";ctx.fillRect(0,0,W,H)}
  }
  for(const [x,y,count] of badges)countBadge(ctx,x,y,count,s);
- drawActivityCues(ctx,p,s,W,H,cues,now);
+ drawActivityCues(ctx,p,s,W,H,cues,now,anchors);
 }
 function motionEnabled(){return $("map-motion").value==="smooth"}
 function motionActive(now){return [...mapMotion.values()].some(m=>now<m.start+MOTION_MS)||mapCues.some(c=>now<c.start+c.duration)}
@@ -685,12 +826,17 @@ function render(s){const previous=state;state=s;$("connection").textContent="Con
  $("rules").replaceChildren(...w.spec.rules.map(r=>node("div",r.label+" · "+r.actor+(r.target?" → "+r.target:"")+" · priority "+r.priority+" · "+scheduleText(w.spec,r),"rule")));
  renderActivities(w);renderEntities();if(s.error)notice(s.error);
 }
+function contactText(a){
+ const c=a.contact||{},parts=Object.entries(c).filter(([kind,count])=>count>0).map(([kind,count])=>count+" "+kind);
+ return parts.length?"Earlier retained interactions with this entity: "+parts.join(" · "):"";
+}
 function renderActivities(w){
  $("interaction-panel").hidden=!Array.isArray(w.activities);
  if(!Array.isArray(w.activities))return;
  const rows=w.activities.slice().reverse().map(a=>{
   const item=node("div",undefined,"rule");item.append(node("strong",clockText(a)+" · "+a.detail));
   for(const line of a.dialogue)item.append(node("p",line.label+" #"+line.speaker+": "+line.text));
+  const contact=contactText(a);if(contact)item.append(node("p",contact,"map-note"));
   return item;
  });
  $("interactions").replaceChildren(...(rows.length?rows:[node("p","No recorded interactions yet. Advance the clock to run eligible rules.")]));
@@ -719,7 +865,7 @@ function detail(){
  if(!e)return;
  const recent=state.world.events.filter(event=>event.actor===e.id||event.target===e.id).slice(-6).reverse();
  const activities=new Map((state.world.activities||[]).map(a=>[a.id,a]));
- const items=recent.map(event=>{const a=activities.get(event.id),item=node("li",clockText(event)+" · "+(a?.detail||event.label));if(a)for(const line of a.dialogue)item.append(node("p",line.label+" #"+line.speaker+": "+line.text));return item});
+ const items=recent.map(event=>{const a=activities.get(event.id),item=node("li",clockText(event)+" · "+(a?.detail||event.label));if(a){for(const line of a.dialogue)item.append(node("p",line.label+" #"+line.speaker+": "+line.text));const contact=contactText(a);if(contact)item.append(node("p",contact,"map-note"))}return item});
  if(!items.length)items.push(node("li","No matching event in the recent chronicle."));
  $("entity-activity-list").replaceChildren(...items);
 }

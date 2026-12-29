@@ -52,6 +52,47 @@ class LivingAgentsTests(unittest.TestCase):
         self.assertEqual(sum(e["attrs"]["charge"] for e in w.entities.values()),10)
         self.assertEqual(w.digest(),GenesisWorld.restore(w.snapshot()).digest())
 
+    def test_contact_memory_is_retained_bounded_and_read_only(self):
+        w=GenesisWorld(living_agents(encounter()),42)
+        w.advance_hours(2)
+        first=w.recent_activities(1)[0]
+        self.assertEqual(first["contact"],{"combat":1})
+        self.assertIn("Prior recorded combat: 1",first["dialogue"][0]["text"])
+        w.advance_hours(4)
+        second=w.recent_activities(1)[0]
+        self.assertEqual(second["kind"],"conversation")
+        self.assertEqual(second["contact"],{"combat":2,"conversation":1,"aid":1})
+        self.assertIn("charge: 10",second["dialogue"][0]["text"])
+        self.assertIn("recorded chat 2",second["dialogue"][1]["text"])
+        digest=w.digest()
+        second["contact"]["conversation"]=999
+        self.assertEqual(w.recent_activities(1)[0]["contact"]["conversation"],1)
+        self.assertEqual(w.digest(),digest)
+        self.assertEqual(GenesisWorld.restore(w.snapshot()).recent_activities(),w.recent_activities())
+        # Retained history is the only source of memory: dropped events cannot
+        # become fabricated prior contacts. Limit the journal for this boundary test.
+        with patch("evercore.genesis.MAX_EVENTS",8):
+            small=GenesisWorld(living_agents(encounter()),42);small.advance_hours(26)
+            self.assertEqual(len(small.events),8)
+            prior=[e for e in small.events[:-1] if e["rule"]=="talk"]
+            latest=small.recent_activities(1)[0]
+            self.assertEqual(latest["kind"],"conversation")
+            self.assertEqual(latest["contact"].get("conversation",0),len(prior))
+            self.assertLessEqual(sum(latest["contact"].values()),7)
+            self.assertEqual(GenesisWorld.restore(small.snapshot()).recent_activities(),small.recent_activities())
+
+    def test_contact_is_pair_specific_and_direction_independent(self):
+        p=encounter()
+        p["types"].append(entity("neighbor","Neighbor",attr("health",100)))
+        p["groups"].append(group("neighbor",1,2,3))
+        p["rules"]=[rule("greet","Greet visitor","guard",[effect("emit")],target="visitor",radius=1,priority=3),
+                    rule("return","Return greeting","visitor",[effect("emit")],target="guard",radius=1,priority=2),
+                    rule("neighbor","Greet neighbor","guard",[effect("emit")],target="neighbor",radius=1,priority=1)]
+        w=GenesisWorld(living_agents(p));w.advance_hours(2)
+        a,b,c=w.recent_activities()
+        self.assertEqual((a["contact"],b["contact"],c["contact"]),({},{"conversation":1},{}))
+        self.assertEqual([a["actor"]["id"],b["actor"]["id"],c["target"]["id"]],[1,2,3])
+
     def test_invalid_tags_and_acceleration(self):
         base=living_agents(encounter())
         for change in (lambda p:p["activities"][0].update(kind="conversation"),

@@ -31,24 +31,55 @@ def _person(e, types):
             "x": e["x"], "y": e["y"]}
 
 
-def _dialogue(a, b, types):
-    """Template speech reports only facts from the recorded pre-action state."""
+CONTACT_KINDS = ("conversation", "exchange", "aid", "combat", "recovery", "conversion")
+
+
+def contact_pair(event):
+    """Identify a recorded pair, independent of the interaction direction."""
+    participants = event.get("participants")
+    if not participants or not participants["target"]:
+        return None
+    return tuple(sorted((participants["actor"]["id"], participants["target"]["id"])))
+
+
+def _dialogue(a, b, types, contact=None):
+    """Template speech uses recorded pre-action state and retained prior contact."""
     left, right = _person(a, types), _person(b, types)
     common = set(a["attrs"]) & set(b["attrs"])
-    # Prefer broadly understood needs, otherwise use a stable authored field.
-    field = next((key for key in ("health", "supplies", "grain", "energy", "charge") if key in common),
-                 min(common, default=None))
+    preferred = ("health", "supplies", "grain", "energy", "charge")
+    fields = [field for field in preferred if field in common]
+    fields.extend(sorted(common - set(fields)))
+    prior = contact or {}
+    talks = prior.get("conversation", 0)
+    field = fields[talks % len(fields)] if fields else None
     if field:
         readable = field.replace("_", " ")
-        lines = (f"My {readable}: {a['attrs'][field]}. How are you doing?",
-                 f"My {readable}: {b['attrs'][field]}.")
+        lhs, rhs = a["attrs"][field], b["attrs"][field]
+        if talks == 0:
+            lines = (f"My {readable}: {lhs}. How are you doing?", f"My {readable}: {rhs}.")
+        elif talks % 3 == 1:
+            lines = (f"We've spoken before. My {readable}: {lhs}.",
+                     f"My {readable}: {rhs}. This is our recorded chat {talks + 1}.")
+        elif talks % 3 == 2:
+            lines = (f"Let's compare {readable}. I have {lhs}.", f"I have {rhs}.")
+        else:
+            lines = (f"Recorded earlier chats: {talks}. My {readable}: {lhs}.",
+                     f"My {readable}: {rhs}.")
     else:
-        lines = (f"Hello, {right['label']}.", f"Hello, {left['label']}.")
+        lines = ((f"Hello, {right['label']}.", f"Hello, {left['label']}.") if not talks
+                 else (f"Hello again, {right['label']}.", f"We've had {talks} recorded chat(s)."))
+    # A neutral factual reference to a preceding interaction can be relevant
+    # even on the first conversation. No hidden friendship or trust values.
+    relevant = next((kind for kind in ("aid", "exchange", "combat", "recovery", "conversion")
+                     if prior.get(kind)), None)
+    if relevant and talks % 3 == 0:
+        lines = ((f"My {readable}: {lhs}. Prior recorded {relevant}: {prior[relevant]}."
+                  if field else f"Prior recorded {relevant}: {prior[relevant]}."), lines[1])
     return [{"speaker": p["id"], "label": p["label"], "text": line}
             for p, line in zip((left, right), lines)]
 
 
-def activity_view(event, rule, kind, types):
+def activity_view(event, rule, kind, types, contact=None):
     """Derive bounded observations from retained event evidence, or nothing."""
     recorded = event.get("participants")
     if not recorded or activity_kind(rule) != kind:
@@ -70,7 +101,7 @@ def activity_view(event, rule, kind, types):
     if kind == "conversation":
         if b is None or changes:
             return None
-        dialogue = _dialogue(a, b, types)
+        dialogue = _dialogue(a, b, types, contact)
         detail = f"{left['label']} #{left['id']} and {right['label']} #{right['id']} spoke."
     elif kind == "exchange":
         attribute = effect["attr"]
@@ -107,4 +138,5 @@ def activity_view(event, rule, kind, types):
     return {"id": event["id"], "day": event["day"], "hour": event["hour"],
             "rule": event["rule"], "kind": kind, "actor": left, "target": right,
             "source": source, "destination": dest, "amount": amount,
-            "attribute": attribute, "detail": detail, "dialogue": dialogue}
+            "attribute": attribute, "detail": detail, "dialogue": dialogue,
+            "contact": dict(contact or {})}

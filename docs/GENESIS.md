@@ -345,12 +345,28 @@ scheduling continue to apply. Tags do not create missing interactions.
 
 The isometric map shows a stylized fictional impact flash and measured
 health change, visual transfer, recovery or conversion pulses, and paired
-conversation bubbles at recorded participant positions. Recent interactions
+conversation bubbles at recorded participant positions. Guards use their
+entity type's existing legend color plus abstract uniform markings, not
+a shared identical uniform. An active recorded event drives a brief
+attack, reaction, speech, transfer or work gesture on its participants;
+stationary objects highlight during actual exchanges, aid or production.
+Visible occupants of a cell use shared display slots, with objects
+prioritized at the centre and exact total population badges for crowded
+cells. This improves visual separation but does not change physical
+movement, permit clipping-free rendering at arbitrary density, or add
+engine collision rules. Grouped impact labels sum only the currently displayed
+recorded hits and show their count; full individual events remain in the
+chronicle. Recent interactions
 and the entity inspector expose full dialogue and measured effects, including
 with reduced motion enabled. Conversations are deterministic two-line
-templates using shared recorded attributes (or greetings), not a language
-model or independent dialogue memory. They do not modify relationships or
-invent events. Only newly observed activity is animated; fast playback can
+templates using shared recorded attributes (or greetings) and counts of
+earlier pair-specific contacts in the retained journal. Repeated contacts
+rotate shared attribute topics and phrasing; prior trade, aid or conflict
+can be mentioned factually. The inspector and recent interaction list
+show these measured contact counts. Memory is derived on observation,
+bounded by the existing retained event window, and is not a persistent
+relationship, sentiment or trust simulation. It uses no language model,
+does not modify relationships or invent events. Only newly observed activity is animated; fast playback can
 omit intermediate cues, while the chronicle retains its bounded record.
 Schema-3 saves include pre-action participant evidence for tagged events
 and use `evercore-genesis-3`. Restore validates references, ranges,

@@ -293,10 +293,12 @@ def main():
                             errors3=[];page3.on("pageerror",lambda e:errors3.append(str(e)))
                             page3.goto(f"http://127.0.0.1:{server3.server_port}/")
                             encounter={"schema":1,"name":"Fictional interaction","width":8,"height":8,"capacity":8,
-                                       "types":[entity("guard","Guard",attr("health",50)),entity("visitor","Visitor",attr("health",5))],
-                                       "groups":[group("guard",1,2,2),group("visitor",1,3,2)],
+                                       "types":[entity("guard","Guard",attr("health",50),attr("grain",0)),entity("visitor","Visitor",attr("health",5)),
+                                                entity("market","Market",attr("grain",12))],
+                                       "groups":[group("guard",1,2,2),group("visitor",1,3,2),group("market",1,2,2)],
                                        "rules":[rule("hit","Abstract hit","guard",[effect("add","health",-8,side="target")],target="visitor",radius=1),
-                                                rule("talk","Conversation","guard",[effect("emit")],target="visitor",radius=1)]}
+                                                rule("talk","Conversation","guard",[effect("emit")],target="visitor",radius=1),
+                                                rule("stock","Receive supplies","guard",[effect("transfer","grain",2,side="target")],target="market",radius=0)]}
                             page3.locator("#pack").fill(json.dumps(encounter))
                             page3.locator("#living-agents").click()
                             expect(page3.locator("#result")).to_contain_text("Living Agents enabled")
@@ -314,7 +316,17 @@ def main():
                                 const ctx=canvas.getContext('2d'),w=state.world,a=w.activities[0];
                                 isoMap(ctx,w,1,null,'auto',new Map(),300,[]);const plain=canvas.toDataURL();
                                 isoMap(ctx,w,1,null,'auto',new Map(),300,[{activity:a,start:0,duration:950}]);
-                                return plain!==canvas.toDataURL();
+                                const active=activityPoses([{activity:a,start:0,duration:950}],300,(x,y)=>[x-y,x+y]);
+                                const guard=w.entities[0],visitor=w.entities[1],market=w.entities[2];
+                                const attack=currentActivity(guard,active),hit=currentActivity(visitor,active);
+                                const before=JSON.stringify(w.entities),positions=new Map(w.entities.map(e=>[e.id,{moving:false}]));
+                                const slots=cellSlots([guard,market],positions,active,new Map([["guard","guard"],["market","market"]]),guard.id);
+                                const distinct=slots[0].entity.id===market.id&&slots[0].dx===0&&slots[0].dy===0&&
+                                    Math.hypot(slots[1].dx,slots[1].dy)>0&&slots.every(x=>Math.abs(x.dx)<=.5&&Math.abs(x.dy)<=.5);
+                                const uniform=guardUniform(palette[0]),enemy=guardUniform(palette[1]);
+                                return plain!==canvas.toDataURL()&&attack?.action==="attack"&&hit?.action==="hit"&&
+                                    currentActivity({...guard,x:guard.x+1},active)===null&&currentActivity({...guard,type:"visitor"},active)===null&&distinct&&
+                                    uniform.shirt!==enemy.shirt&&uniform.marks!==enemy.marks&&before===JSON.stringify(w.entities);
                             }""")
                             page3.get_by_role("button",name="+1 hour").click()
                             expect(page3.locator("#interactions")).to_contain_text("My health: 50.")
@@ -325,6 +337,20 @@ def main():
                             page3.reload()
                             expect(page3.locator("#interactions")).to_contain_text("My health: 0.")
                             assert page3.evaluate("() => mapCues.length===0")
+                            for hour in range(3,7):
+                                page3.get_by_role("button",name="+1 hour").click()
+                                expect(page3.locator("#day")).to_contain_text(f"{hour:02d}:00")
+                            expect(page3.locator("#interactions")).to_contain_text("recorded chat 2")
+                            expect(page3.locator("#interactions")).to_contain_text("Earlier retained interactions")
+                            page3.get_by_role("button",name="+1 day").click()
+                            expect(page3.locator("#day")).to_contain_text("Day 1")
+                            expect(page3.locator("#interactions")).to_contain_text("transferred 2 grain")
+                            assert page3.evaluate("""() => {
+                              const w=state.world,a=w.activities.find(a=>a.kind==="exchange");
+                              const active=activityPoses([{activity:a,start:0,duration:950}],300,(x,y)=>[x-y,x+y]);
+                              return w.entities[0].attrs.grain===2&&w.entities[2].attrs.grain===10&&
+                                currentActivity(w.entities[2],active)?.action==="give"&&currentActivity(w.entities[0],active)?.action==="receive";
+                            }""")
                             assert not errors3,errors3
                             page3.close()
                         finally:server3.shutdown();thread3.join()

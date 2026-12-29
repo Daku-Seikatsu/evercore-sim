@@ -7,7 +7,7 @@ import hashlib
 import json
 import re
 from collections import Counter
-from .genesis_activity import activity_kind, activity_view
+from .genesis_activity import activity_kind, activity_view, contact_pair, CONTACT_KINDS
 
 MAX_TYPES = 16
 MAX_ENTITIES = 1024
@@ -452,6 +452,26 @@ class GenesisWorld:
             view=activity_view(event,self._rules_by_id[event["rule"]],meta["kind"],self._types)
             if view is not None:result.append(view)
             if len(result)==limit:break
+        # Only track pairs represented in the bounded observation. Scan the
+        # retained journal once; nothing is stored on entities or in saves.
+        wanted={a["id"]:a for a in result}
+        contacts={pair:{} for e in self.events if e["id"] in wanted
+                  if (pair:=contact_pair(e)) is not None}
+        if contacts:
+            for event in self.events:
+                pair=contact_pair(event)
+                if pair not in contacts:continue
+                counts=contacts[pair]
+                if event["id"] in wanted:
+                    view=wanted[event["id"]]
+                    if view["kind"]=="conversation":
+                        meta=self._activities[event["rule"]]
+                        updated=activity_view(event,self._rules_by_id[event["rule"]],meta["kind"],self._types,counts)
+                        view.update(updated)
+                    else:view["contact"]=dict(counts)
+                meta=self._activities.get(event["rule"])
+                if meta and meta["kind"] in CONTACT_KINDS:
+                    kind=meta["kind"];counts[kind]=counts.get(kind,0)+1
         return list(reversed(result))
 
     @classmethod
