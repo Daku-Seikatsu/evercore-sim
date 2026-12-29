@@ -33,6 +33,7 @@ function renderLab(r){
   "Seeds at half initial population or less: "+list(s.half_population_seeds),
   "Extinction seeds: "+list(s.extinction_seeds),
   "Capacity reached: "+list(s.capacity_seeds),
+  ...(s.crowding_alerts||[]).map(x=>x.type+" — sustained crowding in seeds "+list(x.seeds)+"; peak "+x.peak_same_cell+" on a tile (review intended gatherings)"),
   ...s.type_population_alerts.map(x=>x.type+" — half initial population or less: "+list(x.half_population_seeds)+"; absent: "+list(x.zero_population_seeds)),
   ...r.stock_pressure.map(x=>x.attribute+" — all at floor: "+x.all_at_floor_seeds+", all at ceiling: "+x.all_at_ceiling_seeds+", split bounds: "+x.split_bounds_seeds+", no holders: "+x.no_holders_seeds+" (seed counts); net change range "+x.min_net_change+" to "+x.max_net_change)
  ].map(t=>node("li",t)));
@@ -50,6 +51,13 @@ let mapFocus=null;
 function visualHash(x,y,salt=0){return Math.imul(x+73,73856093)^Math.imul(y+97,19349663)^Math.imul(salt+19,83492791)}
 function poly(ctx,points,fill,stroke){ctx.beginPath();points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=.7;ctx.stroke()}}
 function ellipse(ctx,x,y,rx,ry,color){ctx.beginPath();ctx.ellipse(x,y,Math.max(.1,rx),Math.max(.1,ry),0,0,Math.PI*2);ctx.fillStyle=color;ctx.fill()}
+function countBadge(ctx,x,y,count,s){
+ const text="×"+count;ctx.font="bold "+Math.max(10,Math.min(17,s*.75))+"px sans-serif";
+ const width=ctx.measureText(text).width+8,height=Math.max(14,Math.min(21,s*.95));
+ ctx.fillStyle="#24382f";ctx.fillRect(x-width/2,y-height/2,width,height);
+ ctx.fillStyle="#fff4d4";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(text,x,y);
+ ctx.textAlign="start";ctx.textBaseline="alphabetic";
+}
 function isoMap(ctx,w,zoom,focus){
  const {width:W,height:H}=ctx.canvas,nx=w.spec.width,ny=w.spec.height;
  const scale=Math.min((W-56)/(nx+ny),(H-106)/((nx+ny)*.51))*zoom,tw=2*scale,th=scale*1.02;
@@ -74,13 +82,17 @@ function isoMap(ctx,w,zoom,focus){
   }else if(onPath&&h%3===0){ellipse(ctx,sx+scale*.17,sy-scale*.1,scale*.045,scale*.025,"#a58c61");ellipse(ctx,sx-scale*.25,sy+scale*.11,scale*.052,scale*.028,"#d9bb85")}
   if(!onPath&&!occupied.has(x+","+y)&&h%17===0&&scale>=4)sprites.push({x:x+.5,y:y+.5,tree:true,id:h});
  }
- // All real entities are drawn once, with small within-cell separation when stacked.
- for(const [key,items] of occupied){
-  items.sort((a,b)=>a.id-b.id);
-  items.forEach((e,i)=>{const ring=Math.min(.32,.12*Math.sqrt(i));const a=i*2.399963; sprites.push({...e,x:e.x+.5+Math.cos(a)*ring,y:e.y+.5+Math.sin(a)*ring})});
+ // Co-located groups are represented by an exact count, not fictitious positions.
+ for(const items of occupied.values()){
+  const groups=new Map();for(const e of items){if(!groups.has(e.type))groups.set(e.type,[]);groups.get(e.type).push(e)}
+  const visible=[];for(const group of groups.values()){
+   group.sort((a,b)=>a.id-b.id);
+   if(group.length>3)visible.push({...(group.find(e=>e.id===selected)||group[0]),stackCount:group.length});else visible.push(...group);
+  }
+  visible.forEach((e,i)=>{const ring=Math.min(.32,.12*Math.sqrt(i));const a=i*2.399963; sprites.push({...e,x:e.x+.5+Math.cos(a)*ring,y:e.y+.5+Math.sin(a)*ring})});
  }
  sprites.sort((a,b)=>(a.x+a.y)-(b.x+b.y)||a.x-b.x||a.id-b.id);
- const s=Math.max(3,scale),roof=["#965048","#397e88","#c29951","#68568a","#507a52"];
+ const badges=[],s=Math.max(3,scale),roof=["#965048","#397e88","#c29951","#68568a","#507a52"];
  for(const e of sprites){
   const [sx,sy]=p(e.x,e.y);if(sx<-s*3||sx>W+s*3||sy<-s*3||sy>H+s*3)continue;
   ellipse(ctx,sx,sy+s*.07,s*.43,s*.19,"#2c3c2c55");
@@ -91,6 +103,7 @@ function isoMap(ctx,w,zoom,focus){
    continue
   }
   const color=palette[w.spec.types.findIndex(t=>t.id===e.type)%palette.length],id=e.type;
+  if(e.stackCount)badges.push([sx,sy+s*.2,e.stackCount]);
   if(e.id===selected){ellipse(ctx,sx,sy+s*.1,s*.56,s*.24,"#f2e396");ellipse(ctx,sx,sy+s*.1,s*.43,s*.15,"#557247")}
   if(/(^|_)(market|stall|shop)(_|$)/.test(id)){
    // Open timber stall, striped original fabric and produce boxes.
@@ -134,6 +147,7 @@ function isoMap(ctx,w,zoom,focus){
    poly(ctx,[[sx,sy-s*.86],[sx,sy-s*.06],[sx-s*.27,sy-s*.44]],"#ffffff38");
   }
  }
+ for(const [x,y,count] of badges)countBadge(ctx,x,y,count,s);
 }
 function drawMap(w){
  const canvas=$("map"),ctx=canvas.getContext("2d"),width=canvas.width,height=canvas.height;
@@ -143,7 +157,9 @@ function drawMap(w){
  ctx.fillStyle="#0b1713";ctx.fillRect(0,0,width,height);ctx.strokeStyle="#263b31";ctx.lineWidth=1;
  for(let x=0;x<=w.spec.width;x++){ctx.beginPath();ctx.moveTo(x*dx,0);ctx.lineTo(x*dx,height);ctx.stroke()}
  for(let y=0;y<=w.spec.height;y++){ctx.beginPath();ctx.moveTo(0,y*dy);ctx.lineTo(width,y*dy);ctx.stroke()}
- for(const e of w.entities){const color=palette[w.spec.types.findIndex(t=>t.id===e.type)%palette.length];ellipse(ctx,(e.x+.5)*dx,(e.y+.5)*dy,Math.max(2,Math.min(dx,dy)*.27),Math.max(2,Math.min(dx,dy)*.27),color)}
+ const counts=new Map();
+ for(const e of w.entities){const color=palette[w.spec.types.findIndex(t=>t.id===e.type)%palette.length];ellipse(ctx,(e.x+.5)*dx,(e.y+.5)*dy,Math.max(2,Math.min(dx,dy)*.27),Math.max(2,Math.min(dx,dy)*.27),color);const key=e.x+","+e.y;counts.set(key,(counts.get(key)||0)+1)}
+ if(Math.min(dx,dy)>=12)for(const [key,count] of counts)if(count>3){const [x,y]=key.split(",").map(Number);countBadge(ctx,(x+.5)*dx,(y+.5)*dy,count,Math.min(dx,dy)*.55)}
 }
 
 function render(s){state=s;$("connection").textContent="Connected";$("author").hidden=!!s.world;$("dashboard").hidden=!s.world;
@@ -157,6 +173,12 @@ function render(s){state=s;$("connection").textContent="Connected";$("author").h
  const types=JSON.stringify(w.spec.types.map(x=>[x.id,x.label]));if(types!==filterTypes){filterTypes=types;$("filter").replaceChildren(new Option("All types",""),...w.spec.types.map(t=>new Option(t.label,t.id)))}
  const exported=JSON.stringify(w.spec,null,2);if($("export").value!==exported)$("export").value=exported;
  drawMap(w);
+ const mobile=new Set(w.spec.rules.flatMap(r=>r.effects.filter(e=>["approach","wander","disperse"].includes(e.op)).map(e=>r[e.side])));
+ const populations=new Map(),cells=new Map(),peak=new Map();
+ for(const e of w.entities)if(mobile.has(e.type)){populations.set(e.type,(populations.get(e.type)||0)+1);const key=e.type+","+e.x+","+e.y;const count=(cells.get(key)||0)+1;cells.set(key,count);peak.set(e.type,Math.max(peak.get(e.type)||0,count))}
+ const crowded=[...peak].filter(([type,count])=>count>=4&&count*2>=populations.get(type));
+ $("map-crowding").hidden=!crowded.length;
+ $("map-crowding").textContent=crowded.length?"Current gathering: "+crowded.map(([type,count])=>count+" "+type+" on one tile").join("; ")+". Review if unintended.":"";
  $("legend").replaceChildren(...w.spec.types.map((t,i)=>node("span","● "+t.label,"legend-"+i)));
  $("events").replaceChildren(...w.events.slice().reverse().map(e=>node("p","Day "+e.day+" · "+e.label+" · #"+e.actor+(e.target?" → #"+e.target:"")+" · event "+e.id+(e.parents.length?" ← "+e.parents.join(", "):""),"rule")));
  $("rules").replaceChildren(...w.spec.rules.map(r=>node("div",r.label+" · "+r.actor+(r.target?" → "+r.target:"")+" · priority "+r.priority,"rule")));
@@ -164,7 +186,15 @@ function render(s){state=s;$("connection").textContent="Connected";$("author").h
 }
 function renderEntities(){if(!state?.world)return;const w=state.world,root=$("entities"),prior=document.activeElement?.dataset?.entity;root.replaceChildren();
  for(const e of w.entities.filter(e=>!$("filter").value||e.type===$("filter").value)){const b=node("button","#"+e.id+" "+e.type+" · ("+e.x+", "+e.y+")","record");b.dataset.entity=e.id;b.onclick=()=>{selected=e.id;detail();drawMap(w)};root.append(b);if(String(e.id)===prior)b.focus({preventScroll:true})}detail()}
-function detail(){const e=state?.world?.entities.find(e=>e.id===selected);$("detail").textContent=e?JSON.stringify(e,null,2):"Select an entity."}
+function detail(){
+ const e=state?.world?.entities.find(e=>e.id===selected);$("detail").textContent=e?JSON.stringify(e,null,2):"Select an entity.";
+ $("entity-activity").hidden=!e;
+ if(!e)return;
+ const recent=state.world.events.filter(event=>event.actor===e.id||event.target===e.id).slice(-6).reverse();
+ const items=recent.map(event=>node("li","Day "+event.day+" · "+event.label));
+ if(!items.length)items.push(node("li","No matching event in the recent chronicle."));
+ $("entity-activity-list").replaceChildren(...items);
+}
 function action(fn,clear=true){const work=queue.then(async()=>{try{if(clear)notice("");await fn()}catch(e){notice(e.message)}});queue=work;return work}
 function bind(id,fn){$(id).addEventListener("click",()=>action(fn))}
 bind("generate",async()=>render(await api("generate",{prompt:$("prompt").value,backend:$("backend").value,model:$("model").value,seed:seed()})));

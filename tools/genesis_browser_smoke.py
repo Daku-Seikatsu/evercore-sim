@@ -5,7 +5,7 @@ from pathlib import Path
 import tempfile
 import threading
 from unittest.mock import patch
-from evercore.genesis_planner import apocalypse
+from evercore.genesis_planner import apocalypse, entity, group, rule, effect
 from evercore.genesis_studio import GenesisStudio
 from evercore.studio import make_server
 
@@ -54,6 +54,16 @@ def main():
                     scan("Genesis lab mobile")
                     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth+2")
                     page.set_viewport_size({"width":1200,"height":900})
+                    # Exercise the generic lab warning with an intentionally
+                    # clustered custom type, not a hardcoded farming label.
+                    clustered={"schema":1,"name":"Gathering smoke","width":8,"height":8,"capacity":16,
+                               "types":[entity("robot","Robot")],
+                               "groups":[group("robot",8,3,3)],
+                               "rules":[rule("move","Move","robot",[effect("wander")],chance=0)]}
+                    page.locator("#pack").fill(json.dumps(clustered))
+                    page.get_by_role("button",name="Run multi-seed lab").click()
+                    expect(page.locator("#lab-findings")).to_contain_text("robot — sustained crowding",timeout=15000)
+                    expect(page.locator("#lab-report")).to_contain_text('"peak_same_cell": 8')
                     # Browser interaction uses synthetic model responses; real Ollama
                     # extraction and compilation are a separate acceptance gate.
                     contract={"checks":[{"id":"survivors","description":"Initial 60 survivors","kind":"initial_count","actor":"survivor","target":"","op":"","side":"","attribute":"","result_type":"","value":60}],"unsupported":[]}
@@ -77,6 +87,8 @@ def main():
                     expect(page.locator("#day")).to_contain_text("Day 1")
                     page.locator("#entities button").first.click()
                     expect(page.locator("#detail")).to_contain_text('"attrs"')
+                    expect(page.locator("#entity-activity")).to_be_visible()
+                    expect(page.locator("#entity-activity-list li").first).not_to_be_empty()
                     expect(page.locator("#map-view")).to_have_value("iso")
                     iso_pixels=page.locator("#map").evaluate("(c) => c.toDataURL()")
                     assert len(iso_pixels)>5000

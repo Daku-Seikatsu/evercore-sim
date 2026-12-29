@@ -68,6 +68,7 @@ zero. Kinds:
 
 - `initial_count`, `final_count`, `final_count_min`, `final_count_max`:
   compare the named actor type's count to value.
+- `max_same_cell`: explicit maximum number of entities of a named type on one tile, sampled from day zero through day five in each seed.
 - `active_effect`: observe at least one event (emit) or real state-changing
   action for a matching **single-effect** rule in every seed. Match actor,
   target, operation, side, attribute, result_type and amount exactly.
@@ -75,7 +76,7 @@ zero. Kinds:
 - `stock_total`: for an explicitly transferred attribute, check initial
   and final aggregate totals both equal value. This is an endpoint check,
   not a proof of intermediate conservation under other rules.
-- `final_type_stock`: check the final transfer-stock total for a specified
+- `initial_type_stock` / `final_type_stock`: check the initial or final transfer-stock total for a specified
   participating actor type.
 
 Example (manual input, not dependent on a model):
@@ -87,7 +88,9 @@ Example (manual input, not dependent on a model):
 The local model extracts a compact contract with only fields relevant to each check;
 unused fields are expanded to empty values for the reviewed JSON, and unexpected
 fields are rejected rather than dropped. Invalid extraction may retry once, then
-fails visibly without fallback.
+fails visibly without fallback. Narrow explicit initial-count declarations (e.g.
+“Use exactly one depot and exactly one courier”) are checked against identified
+entity types; stock quantities are separate assertions, never treated as headcounts.
 
 The compiler attempts at most two complete drafts per reviewed contract, using
 one compact evidence-based repair. Each attempt runs 3 consecutive independent
@@ -115,6 +118,23 @@ simulation rules. This is not a full 3D renderer, imported game artwork,
 navigation mesh, or graphical physics simulation. The entity inspector remains
 the equivalent accessible state view.
 
+### Sunfield Commons: autonomous village routines
+
+The offline farming example now creates four neighborhood clusters with 20
+farmers, 12 fields, four market stalls, eight residents and four homes. Farmers
+harvest available grain, retain a food reserve, carry a persistent delivery
+goal, deliver within two cells, rest when tired and explore when no work is
+available. One movement priority makes travel alternatives exclusive; a
+completed work action blocks travel that day. Residents collect market grain
+and return home. Crop production, daily food consumption and outside surplus
+sales are explicit events; each transfer conserves grain.
+
+This is an authored data-only example, not universal collision avoidance or
+an AI-generated economy. Real movement still uses grid cells; decorative
+paths have no navigation effect. The inspector shows actual recent causal
+events for a selected entity. Existing saves retain their original mechanics:
+generate a fresh farming pack and use a new database to see the new routines.
+
 ## Mechanics language (format 1)
 
 Root object: schema=1, name, width/height (2–64), capacity (1–1024), types,
@@ -138,6 +158,7 @@ recorded only when values actually change.
 | add / set | Modify existing integer field; add clamps, set must be in bounds |
 | transfer | Conserve same-named nonnegative stock between participants, bounded by source and destination |
 | approach / wander | One grid-cell movement |
+| disperse | Opt-in actor-only movement to an adjacent tile with strictly lower same-type occupancy when sharing a tile; no move if alone or no better tile |
 | spawn / convert | Create bounded entity / change type and reset attributes |
 | remove | Remove subject |
 | emit | Record explicitly abstract event |
@@ -192,6 +213,19 @@ and the first sampled day at or below half
 the initial population or at zero. These signals do not mean every such
 world is unbalanced. For example, the loss of a fictional infected entity
 through conversion might be intended.
+
+Spatial diagnostics apply to every validated pack, not just farming. For
+each defined type, the lab and trial record peak same-cell occupancy. For
+types moved by authored rules, at least four of the same type and at least
+half of that type sharing one tile on three consecutive day-zero/end-of-day
+samples triggers a sustained crowding warning. Static objects are not
+flagged; legitimate gatherings and fictional hordes remain possible. The
+Studio shows current gatherings and exact co-location counts instead of
+overlapping identical sprites. For unintended congestion, distribute
+initial locations, use nearby interaction radii and persistent goals, and
+opt in to an actor-only `disperse` rule when appropriate. Each dispersal
+effect counts toward the same quadratic interaction budget as targeted
+rules. Existing packs and saves retain their authored mechanics.
 
 For attributes explicitly used by transfer rules, the lab reports initial
 and final totals across participating entity types, final per-type totals,

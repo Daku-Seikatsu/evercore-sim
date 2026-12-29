@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add scenario-independent crowding telemetry, opt-in bounded dispersal, a spatial contract check, and accurate map stack counts without changing existing saved mechanics.
+
+- Fix Sunfield Commons market crowding with distributed stalls/fields, persistent delivery goals, bounded rest and resident shopping/home routines; show real recent entity activity. Preserve saved packs.
+- Distinguish explicit initial entity counts from initial transfer-stock totals during model extraction; validate unambiguous count hints and retain typed initial stock evidence.
+
 - Make World Architect extraction use discriminated, compact assertions with one bounded retry for malformed model output; keep strict canonical validation and all acceptance assertions unchanged.
 
 - Add the development-preview World Architect: reviewable requirement extraction, three-seed executable contract evidence, one bounded repair, no fallback, and optional offline contract verification.

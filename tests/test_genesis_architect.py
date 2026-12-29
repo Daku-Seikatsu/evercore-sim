@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 
 from evercore.genesis_architect import (architect, extract_contract, validate_contract,
-                                         verify_contract, MAX_SEED, contract_schema, _expand_extracted_contract)
+                                         verify_contract, MAX_SEED, contract_schema, _expand_extracted_contract, _initial_count_hints)
 from evercore.genesis_cli import main
 from evercore.genesis_planner import attr, entity, group, rule, effect
 from evercore.genesis_studio import GenesisStudio
@@ -128,6 +128,31 @@ class ArchitectTests(unittest.TestCase):
         with patch("evercore.genesis_architect.OllamaPlanner._chat",return_value=malformed) as chat:
             with self.assertRaisesRegex(ValueError,"after two attempts"):extract_contract("One courier collects ink")
         self.assertEqual(chat.call_count,2)
+
+    def test_initial_count_hints_distinguish_headcounts_and_stock(self):
+        prompt=("Use exactly one depot and exactly one courier, both with integer ink. "
+                "Depot starts with 10 ink, courier 0. Each day collect exactly 2 ink.")
+        self.assertEqual(_initial_count_hints(prompt),{"depot":1,"courier":1})
+        self.assertEqual(_initial_count_hints("Every day collect exactly 2 ink."),{})
+        wrong=extracted();wrong["checks"][0]["value"]=0;wrong["checks"][1]["value"]=10
+        with patch("evercore.genesis_architect.OllamaPlanner._chat",side_effect=[wrong,extracted()]) as chat:
+            result=extract_contract(prompt)
+        self.assertEqual(result,contract());self.assertEqual(chat.call_count,2)
+        payload=json.loads(json.loads(chat.call_args_list[-1].args[0])["messages"][1]["content"])
+        self.assertEqual(payload["initial_entity_count_hints"],{"depot":1,"courier":1})
+        self.assertIn("headcount",payload["correction"])
+        with patch("evercore.genesis_architect.OllamaPlanner._chat",return_value=wrong):
+            with self.assertRaisesRegex(ValueError,"headcount"):extract_contract(prompt)
+
+    def test_initial_type_stock_distinct_from_count(self):
+        c=contract()
+        c["checks"].extend([check("depot_ink","initial_type_stock","depot",attribute="ink",value=10),
+                           check("courier_ink","initial_type_stock","courier",attribute="ink",value=0)])
+        result=verify_contract(workshop(),c)
+        self.assertTrue(result["passed"])
+        self.assertEqual([x["actual"] for x in result["checks"][-2]["evidence"]],[10]*3)
+        c["checks"][-2]["value"]=1
+        self.assertFalse(verify_contract(workshop(),c)["passed"])
 
     def test_exhausted_repair_never_accepts_or_falls_back(self):
         p=workshop();p["rules"][0]["chance"]=0

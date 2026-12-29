@@ -15,7 +15,7 @@ MAX_EVENTS = 2048
 MAX_DAY = 365000
 MAX_BATCH = 100
 MAX_WORK = 4_000_000
-OPS = ("add", "set", "transfer", "approach", "wander", "convert", "spawn", "remove", "emit")
+OPS = ("add", "set", "transfer", "approach", "wander", "disperse", "convert", "spawn", "remove", "emit")
 CMP = {"eq": lambda a,b:a==b, "ne":lambda a,b:a!=b, "lt":lambda a,b:a<b,
        "le":lambda a,b:a<=b, "gt":lambda a,b:a>b, "ge":lambda a,b:a>=b}
 
@@ -46,6 +46,12 @@ def array(v, lo, hi):
 
 def canonical(v):
     return json.dumps(v,ensure_ascii=True,sort_keys=True,separators=(",",":"),allow_nan=False)
+
+def interaction_work(spec):
+    """Worst-case quadratic scans, including each crowd-dispersal effect."""
+    return sum(bool(r["target"]) + sum(e["op"] == "disperse" for e in r["effects"])
+               for r in spec["rules"])
+
 
 def validate(spec):
     """Validate all references, domains and action semantics before execution."""
@@ -115,13 +121,13 @@ def validate(spec):
                 if op in ("spawn","convert"): kind(e["type"])
                 elif e["type"]!="": raise ValueError("Unused type must be empty")
                 if op=="approach" and target_attrs is None: raise ValueError("Approach requires target")
-                if op=="emit" and side!="actor": raise ValueError("Emit uses actor")
+                if op in ("emit","disperse") and side!="actor": raise ValueError("Emit/disperse uses actor")
         # Removing/converting a subject invalidates subsequent field references.
         for e in r["effects"][:-1]:
             if e["op"] in ("convert","remove"): raise ValueError("Convert/remove must be final effect")
     # Worst-case target scans are bounded independently of actual populations.
-    if cap*cap*sum(bool(r["target"]) for r in spec["rules"])>MAX_WORK:
-        raise ValueError("Target-search work budget exceeded; reduce capacity or targeted rules")
+    if cap*cap*interaction_work(spec)>MAX_WORK:
+        raise ValueError("Target-search work budget exceeded; reduce capacity or interaction rules")
     return deepcopy(spec)
 
 class GenesisWorld:
@@ -212,6 +218,20 @@ class GenesisWorld:
             elif op=="wander":
                 dx,dy=((0,1),(0,-1),(1,0),(-1,0))[self._roll(e["id"],r["id"],4)]
                 e["x"],e["y"]=self._position(e["x"]+dx,e["y"]+dy)
+            elif op=="disperse":
+                # Authored, opt-in pressure relief. Never displace another agent
+                # or prohibit legitimate contact for transfer/conversion.
+                counts=Counter((n["x"],n["y"]) for n in self.entities.values()
+                               if n["type"]==e["type"])
+                here=(e["x"],e["y"])
+                if counts[here]>=2:
+                    candidates=sorted({self._position(here[0]+dx,here[1]+dy)
+                                      for dx,dy in ((0,1),(0,-1),(1,0),(-1,0))}
+                                      - {here})
+                    best=min((counts[pos] for pos in candidates),default=counts[here])
+                    if best<counts[here]:
+                        choices=[pos for pos in candidates if counts[pos]==best]
+                        e["x"],e["y"]=choices[self._roll(e["id"],r["id"]+"_disperse",len(choices))]
             elif op=="convert":
                 e["type"]=effect["type"]; e["attrs"]=self._defaults(e["type"])
             elif op=="spawn":
@@ -257,7 +277,7 @@ class GenesisWorld:
 
     def advance(self,days=1):
         number(days,1,MAX_BATCH,"days"); number(self.day+days,1,MAX_DAY,"final day")
-        if days*self._spec["capacity"]**2*max(1,sum(bool(r["target"]) for r in self._spec["rules"]))>MAX_WORK*4:
+        if days*self._spec["capacity"]**2*max(1,interaction_work(self._spec))>MAX_WORK*4:
             raise ValueError("Advance work budget exceeded; use smaller batches")
         # Copy mutable state; failed batches must not partially advance.
         old=(self.day,self.next_id,self.next_event,deepcopy(self.entities),deepcopy(self.events))

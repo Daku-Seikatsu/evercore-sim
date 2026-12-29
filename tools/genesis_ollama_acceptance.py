@@ -70,7 +70,10 @@ def main():
     result=architect(architect_prompt,c,a.model,57,timeout=a.timeout)
     assert result["backend"]=="ollama" and result["accepted"],result["attempts"]
     assert result["attempts"][-1]["exact_replay"]
-    selected=GenesisWorld(result["pack"],57);selected.advance(5)
+    selected=GenesisWorld(result["pack"],57)
+    assert selected.summary()["counts"]=={"depot":1,"courier":1}
+    assert {e["type"]:e["attrs"]["ink"] for e in selected.entities.values()}=={"depot":10,"courier":0}
+    selected.advance(5)
     assert {e["type"]:e["attrs"]["ink"] for e in selected.entities.values()}=={"depot":0,"courier":10}
     print(json.dumps({"case":"reviewed world architect","status":"PASS","contract":c,"verification":result["attempts"][-1]},indent=2),flush=True)
 if __name__=="__main__":main()
