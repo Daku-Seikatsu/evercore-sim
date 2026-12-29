@@ -44,6 +44,8 @@ def main():
     zombie=plan(zombie_prompt,"ollama",a.model,43,timeout=a.timeout)["pack"]
     assert {"survivor","infected","zombie"} <= {t["id"] for t in zombie["types"]}
     z=trial(zombie,43,8)
+    # Bounded diagnostic evidence on failure: retain every original assertion.
+    print(json.dumps({"case":"zombie execution evidence","initial":z["initial"],"final":z["final"],"active_rules":z["state_changes"],"rules":zombie["rules"]}),flush=True)
     assert z["initial"]["counts"].get("survivor")==8
     assert z["final"]["counts"].get("survivor",0)<8
     assert z["final"]["counts"].get("zombie",0)>2

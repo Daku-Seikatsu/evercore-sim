@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Clarify contact conversion ordering and participant semantics in model authoring; include bounded executable evidence in the real-model acceptance log without removing assertions.
+- Render distinct procedural character and object silhouettes based on current type, label and movement; add visual-only session overrides for unusual generated types.
+
 - Add scenario-independent crowding telemetry, opt-in bounded dispersal, a spatial contract check, and accurate map stack counts without changing existing saved mechanics.
 
 - Fix Sunfield Commons market crowding with distributed stalls/fields, persistent delivery goals, bounded rest and resident shopping/home routines; show real recent entity activity. Preserve saved packs.

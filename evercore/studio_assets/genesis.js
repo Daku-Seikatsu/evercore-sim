@@ -51,6 +51,140 @@ let mapFocus=null;
 function visualHash(x,y,salt=0){return Math.imul(x+73,73856093)^Math.imul(y+97,19349663)^Math.imul(salt+19,83492791)}
 function poly(ctx,points,fill,stroke){ctx.beginPath();points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=.7;ctx.stroke()}}
 function ellipse(ctx,x,y,rx,ry,color){ctx.beginPath();ctx.ellipse(x,y,Math.max(.1,rx),Math.max(.1,ry),0,0,Math.PI*2);ctx.fillStyle=color;ctx.fill()}
+// Presentation-only roles. Prefer a meaningful type identifier, then its
+// human-readable label. Unknown mobile entities get a neutral silhouette;
+// unknown static entities retain a neutral marker. Nothing here changes rules.
+const appearanceStyles={auto:"Automatic",civilian:"Civilian",survivor:"Survivor",infected:"Infected civilian",zombie:"Zombie",horde:"Horde leader",farmer:"Farmer",merchant:"Merchant",guard:"Guard / soldier",medic:"Medic",worker:"Worker / courier",robot:"Robot / android",mage:"Mage / fantasy adventurer",animal:"Animal / creature",mobile:"Unknown mobile entity",market:"Market stall",building:"Building / shelter",field:"Field / crops",cache:"Supply crate",request:"Request / objective",crystal:"Crystal / energy",vehicle:"Vehicle",unknown:"Unknown object"};
+const visualOverrides=new Map();
+function classifyRole(text){
+ const words=new Set(String(text).toLowerCase().match(/[a-z0-9]+/g)||[]);
+ // Simple plural aliases, without substring matches (e.g. cargo != car).
+ for(const word of [...words]){if(word.length>3&&word.endsWith("s"))words.add(word.slice(0,-1));if(word.endsWith("ies"))words.add(word.slice(0,-3)+"y")}
+ const has=(...tokens)=>tokens.some(t=>words.has(t));
+ if(has("request","quest","objective","mission","alert","signal"))return "request";
+ if(has("supply","cache","crate","stockpile","chest","cargo","parcel","barrel")&&!has("courier","worker","merchant","trader","runner","robot","drone","truck","vehicle","wagon"))return "cache";
+ // A zombie hunter is a hunter; an undead guard or infected medic
+ // still represents its transformed state, not its former occupation.
+ const personJob=has("guard","soldier","knight","hunter","militia","officer","ranger","police","medic","doctor","nurse","healer","paramedic","farmer","rancher","gardener","grower","harvester","merchant","trader","vendor","shopkeeper","courier","worker","builder","engineer","miner","weaver","artisan","blacksmith","mechanic","runner","laborer","mage","wizard","witch","sorcerer","adventurer","cleric","warlock");
+ const location=has("shelter","house","depot","workshop","building","hospital","warehouse","station","castle","tower","home","bunker","hut","field","crop","garden","farm","orchard","plantation","market","stall","shop","bazaar","crystal","gem","lantern","energy","ore","mineral","relic","artifact","vehicle","car","truck","wagon","caravan","cart","ship","rover","spaceship","train");
+ if(!location||personJob){
+  if(has("horde")||has("undead","zombie")&&has("leader","boss","alpha"))return "horde";
+  if(has("zombie","undead","walker","ghoul")&&!has("hunter","slayer"))return "zombie";
+  if(has("infected","exposed","sick","carrier")&&!has("hunter","slayer"))return "infected";
+ }
+ if(has("guard","soldier","knight","hunter","slayer","militia","officer","ranger","police"))return "guard";
+ if(has("medic","doctor","nurse","healer","paramedic"))return "medic";
+ if(has("robot","android","drone","automaton","droid","mech","bot"))return "robot";
+ if(has("farmer","rancher","gardener","grower","harvester"))return "farmer";
+ if(has("merchant","trader","vendor","shopkeeper","seller"))return "merchant";
+ if(has("courier","worker","builder","engineer","miner","weaver","artisan","blacksmith","mechanic","runner","laborer"))return "worker";
+ if(has("mage","wizard","witch","sorcerer","adventurer","cleric","warlock"))return "mage";
+ if(has("market","stall","shop","bazaar"))return "market";
+ if(has("shelter","house","depot","workshop","building","hospital","warehouse","station","castle","tower","home","bunker","hut"))return "building";
+ if(has("field","crop","garden","farm","orchard","plantation"))return "field";
+ if(has("crystal","gem","lantern","energy","ore","mineral","relic","artifact"))return "crystal";
+ if(has("vehicle","car","truck","wagon","caravan","cart","ship","rover","spaceship","train"))return "vehicle";
+ if(has("animal","beast","wolf","dog","cat","deer","horse","cow","cattle","sheep","goat","monster","creature","dragon","boar"))return "animal";
+ if(has("survivor","refugee","scavenger","explorer","settler"))return "survivor";
+ if(has("civilian","citizen","villager","resident","human","person","people","npc","student","child","adult","patient","traveler","traveller"))return "civilian";
+ return null;
+}
+function appearanceFor(t,mobile,overrides=visualOverrides){
+ const chosen=overrides.get(t.id);
+ if(chosen&&chosen!=="auto"&&Object.hasOwn(appearanceStyles,chosen))return chosen;
+ return classifyRole(t.id)||classifyRole(t.label)||(mobile?"mobile":"unknown");
+}
+function movementTypes(spec){
+ return new Set(spec.rules.flatMap(r=>r.effects.filter(e=>["approach","wander","disperse"].includes(e.op)).map(e=>r[e.side])));
+}
+function strokeLine(ctx,points,color,width){
+ ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=Math.max(.7,width);ctx.lineCap="round";ctx.lineJoin="round";
+ points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.stroke();
+}
+function drawCharacter(ctx,sx,sy,s,e,role,color){
+ // Oversized readable silhouettes anchored at the real entity cell.
+ const shade=(visualHash(e.id,2)>>>0)%3,skin=["#e6bd92","#bd865d","#8e6048"][shade],hair=["#493628","#734a37","#302c30"][shade];
+ let face=skin,shirt=color,pants="#46514c",boots="#473b32";
+ const zombie=role==="zombie"||role==="horde",infected=role==="infected",horde=role==="horde";
+ if(zombie){face=horde?"#80936e":"#9cb48b";shirt=horde?"#433d54":["#65785e","#6e6c55","#75816c"][shade];pants="#4b5551";boots="#343a35"}
+ if(infected){face="#c2bc91";shirt="#bd9259";pants="#615d50"}
+ if(role==="survivor"){shirt=["#43776d","#667b49","#5b7382"][shade];pants="#605744"}
+ if(role==="guard"){shirt="#6a7585";pants="#394751"}
+ if(role==="medic"){shirt="#e7e6d8";pants="#53717b"}
+ if(role==="farmer"){shirt="#d3a55d";pants="#627346"}
+ if(role==="merchant"){shirt=["#ac6a52","#9471ad","#417d88"][shade];pants="#5f463b"}
+ if(role==="worker"){shirt="#577c8b";pants="#535c59"}
+ if(role==="mage"){shirt=["#785aa0","#437d91","#ad7850"][shade];pants="#473f59"}
+ if(role==="mobile"){face="#c3cad1";shirt=color;pants="#3b4b55"}
+ const h=horde?1.20:1, x=(v)=>sx+v*s*h,y=(v)=>sy+v*s*h;
+ const line=(pts,c,w)=>strokeLine(ctx,pts.map(([a,b])=>[x(a),y(b)]),c,w*s*h);
+ const oval=(a,b,rx,ry,c)=>ellipse(ctx,x(a),y(b),rx*s*h,ry*s*h,c);
+ const shape=(pts,c,edge)=>poly(ctx,pts.map(([a,b])=>[x(a),y(b)]),c,edge);
+ if(role==="robot"){
+  line([[-.22,-.05],[-.24,-.42]],"#34474d",.19);line([[.22,-.05],[.24,-.42]],"#34474d",.19);
+  oval(-.22,-.025,.17,.07,"#23383d");oval(.22,-.025,.17,.07,"#23383d");
+  shape([[-.36,-.93],[.36,-.93],[.30,-.35],[-.30,-.35]],"#758994","#263b43");
+  shape([[-.25,-.82],[.25,-.82],[.25,-.5],[-.25,-.5]],"#374d58");oval(0,-.65,.08,.095,color);
+  line([[-.37,-.85],[-.49,-.48]],"#819ca3",.12);line([[.37,-.85],[.49,-.48]],"#819ca3",.12);
+  shape([[-.31,-1.42],[.31,-1.42],[.35,-1.04],[-.35,-1.04]],"#a5b8bf","#2e4650");
+  shape([[-.23,-1.31],[.23,-1.31],[.23,-1.14],[-.23,-1.14]],"#243b45");
+  oval(-.11,-1.22,.065,.045,"#7ff4fc");oval(.11,-1.22,.065,.045,"#7ff4fc");
+  line([[.05,-1.42],[.12,-1.61]],"#607980",.055);oval(.12,-1.61,.055,.055,"#7ff4fc");return
+ }
+ // Legs and boots: undead limp rather than standing like healthy civilians.
+ line([[-.15,-.33],[-.21,-.035]],pants,.18);
+ line([[.16,-.33],[zombie?.29:.18,-.045]],pants,.18);
+ oval(-.20,-.018,.14,.07,boots);oval(zombie?.30:.19,-.018,.14,.07,boots);
+ if(role==="survivor"){shape([[-.39,-.91],[-.05,-1.02],[.05,-.43],[-.39,-.42]],"#806d49","#3e473c");line([[-.26,-.81],[-.27,-.47]],"#b2a075",.06)}
+ // Arms: visibly extended for zombies, neutral or carrying for people.
+ if(zombie){line([[-.30,-.88],[-.48,-.74],[-.61,-.72]],face,.14);line([[.30,-.86],[.50,-.76],[.68,-.79]],face,.14);oval(-.63,-.71,.075,.065,face);oval(.69,-.79,.075,.065,face)}
+ else{line([[-.28,-.9],[-.37,-.61],[-.28,-.48]],face,.125);line([[.29,-.9],[.38,-.65],[.33,-.48]],face,.125)}
+ const hem=zombie?[[.32,-.34],[.14,-.43],[.02,-.31],[-.16,-.42],[-.34,-.34]]:[[.30,-.34],[-.30,-.34]];
+ shape([[-.29,-.96],[.28,-.96],...hem],shirt,"#32443b");
+ shape([[.13,-.94],[.28,-.96],[.30,-.34],[.16,-.38]],"#1a2b2b35");
+ if(zombie){line([[-.1,-.86],[.02,-.7],[-.08,-.57]],"#394941",.04);if(horde)shape([[-.36,-.90],[-.12,-1.01],[.12,-.84],[.38,-.99],[.42,-.76],[-.4,-.71]],"#4a465c","#292e39")}
+ else{shape([[-.28,-.51],[.30,-.51],[.30,-.43],[-.29,-.43]],role==="medic"?"#a8b8b8":"#544b3e");oval(.015,-.47,.055,.05,"#d7c29c")}
+ // Face, hair and readable class-specific accessories.
+ oval(0,-1.18,.25,.28,face);
+ if(zombie){oval(-.1,-1.24,.05,.045,"#293d35");oval(.1,-1.24,.05,.045,"#293d35");oval(-.1,-1.24,.021,.021,"#c8e5bc");oval(.1,-1.24,.021,.021,"#c8e5bc");line([[-.09,-1.10],[.08,-1.085]],"#4d5947",.038);shape([[-.25,-1.26],[-.19,-1.43],[-.06,-1.38],[.09,-1.46],[.23,-1.31],[.19,-1.26]],"#465844");if(horde){shape([[-.27,-1.38],[-.31,-1.60],[-.11,-1.49],[0,-1.66],[.13,-1.48],[.29,-1.59],[.26,-1.35]],"#a39669","#504d3c")}}
+ else{
+  oval(0,-1.34,.25,.105,hair);oval(-.075,-1.19,.025,.034,"#42362e");oval(.075,-1.19,.025,.034,"#42362e");
+  if(shade===2&&role!=="guard"){oval(-.20,-1.22,.085,.15,hair);oval(.20,-1.22,.085,.15,hair)}
+  if(infected){line([[-.15,-1.34],[.13,-1.24]],"#ece1c4",.065);oval(.15,-1.12,.04,.047,"#8d9b67");shape([[-.13,-.79],[.13,-.79],[.13,-.62],[-.13,-.62]],"#eac889","#61543c");line([[0,-.76],[0,-.66]],"#6f4935",.035)}
+  if(role==="farmer"){oval(0,-1.34,.39,.085,"#c8ab62");oval(0,-1.44,.22,.12,"#e6ca80");line([[.43,-.06],[.49,-.91]],"#8a704a",.05);line([[.40,-.91],[.60,-.91]],"#adb4a7",.06)}
+  if(role==="guard"){oval(0,-1.37,.31,.13,"#87939a");shape([[-.28,-1.38],[.28,-1.38],[.23,-1.25],[-.23,-1.25]],"#647583");shape([[.25,-.87],[.53,-.84],[.51,-.48],[.38,-.38],[.23,-.5]],"#8b9ba7","#41545d");line([[.37,-.77],[.37,-.50]],"#d3dfe1",.045)}
+  if(role==="medic"){shape([[.19,-.60],[.52,-.60],[.52,-.31],[.19,-.31]],"#e9e3ce","#5e696a");line([[.34,-.55],[.34,-.36]],"#ae665d",.05);line([[.25,-.455],[.43,-.455]],"#ae665d",.05)}
+  if(role==="merchant"){shape([[-.21,-.75],[.21,-.75],[.25,-.34],[-.25,-.34]],"#d5c1a1");shape([[.2,-.57],[.51,-.57],[.51,-.33],[.2,-.33]],"#a17948","#685335");oval(.35,-.59,.12,.06,"#b6c878")}
+  if(role==="worker"){oval(0,-1.36,.31,.08,"#d1a04d");oval(0,-1.44,.21,.11,"#e7bd65");shape([[.20,-.65],[.50,-.65],[.50,-.33],[.20,-.33]],"#98744b","#594932")}
+  if(role==="mage"){shape([[-.39,-1.31],[.39,-1.31],[.16,-1.48],[.04,-1.77],[-.22,-1.48]],shirt,"#47384f");line([[.48,-.04],[.48,-1.24]],"#987149",.06);oval(.48,-1.27,.095,.11,"#9fd4d5")}
+  if(role==="survivor"){line([[-.21,-.96],[.17,-.44]],"#c5b28b",.07);oval(.25,-.55,.08,.10,"#d2bc80")}
+  if(role==="mobile"){shape([[-.12,-.83],[.12,-.83],[0,-.60]],"#d9e1df")}
+ }
+}
+function drawAnimal(ctx,x,y,s,e,color){
+ const fur=["#9e7954","#bba37a","#69776e"][(visualHash(e.id,4)>>>0)%3];
+ for(const dx of [-.33,-.06,.22,.42])strokeLine(ctx,[[x+dx*s,y-s*.43],[x+dx*s,y]],"#594e42",s*.10);
+ ellipse(ctx,x,y-s*.50,s*.48,s*.27,fur);ellipse(ctx,x+s*.43,y-s*.73,s*.23,s*.24,fur);
+ poly(ctx,[[x+s*.29,y-s*.87],[x+s*.34,y-s*1.12],[x+s*.47,y-s*.87]],fur,"#594e42");
+ ellipse(ctx,x+s*.52,y-s*.75,s*.035,s*.035,"#332d27");strokeLine(ctx,[[x-s*.40,y-s*.62],[x-s*.66,y-s*.78]],fur,s*.11);
+ ellipse(ctx,x+s*.04,y-s*.53,s*.14,s*.11,color);
+}
+function drawObject(ctx,x,y,s,role,color){
+ if(role==="cache"){
+  poly(ctx,[[x-s*.54,y-s*.4],[x,y-s*.63],[x+s*.54,y-s*.4],[x,y-s*.15]],"#bba271","#675339");poly(ctx,[[x-s*.54,y-s*.4],[x,y-s*.15],[x,y+s*.10],[x-s*.54,y-s*.15]],"#856741");poly(ctx,[[x,y-s*.15],[x+s*.54,y-s*.4],[x+s*.54,y-s*.15],[x,y+s*.10]],"#6c5036");strokeLine(ctx,[[x-s*.26,y-s*.52],[x+s*.27,y-s*.27],[x+s*.27,y-s*.02]],"#e1c391",s*.08);ellipse(ctx,x,y-s*.08,s*.06,s*.04,"#dbbe80");return
+ }
+ if(role==="request"){
+  strokeLine(ctx,[[x,y],[x,y-s*1.22]],"#ddd4af",s*.08);poly(ctx,[[x,y-s*1.24],[x+s*.48,y-s*1.10],[x,y-s*.88]],"#efc85b","#705a37");ellipse(ctx,x,y,s*.25,s*.1,"#d1b262");return
+ }
+ if(role==="vehicle"){
+  ellipse(ctx,x-s*.30,y,s*.17,s*.12,"#263a3d");ellipse(ctx,x+s*.32,y,s*.17,s*.12,"#263a3d");poly(ctx,[[x-s*.68,y-s*.36],[x-s*.20,y-s*.75],[x+s*.34,y-s*.72],[x+s*.66,y-s*.38],[x+s*.61,y-s*.10],[x-s*.62,y-s*.1]],color,"#40514e");poly(ctx,[[x-s*.16,y-s*.70],[x+s*.25,y-s*.68],[x+s*.43,y-s*.39],[x-s*.37,y-s*.4]],"#344f5b");return
+ }
+ if(role==="crystal"){
+  poly(ctx,[[x,y-s*1.04],[x+s*.28,y-s*.53],[x+s*.16,y-s*.08],[x-s*.16,y-s*.08],[x-s*.28,y-s*.53]],color,"#415650");poly(ctx,[[x,y-s*1.04],[x,y-s*.08],[x-s*.28,y-s*.53]],"#fff8d580");return
+ }
+ poly(ctx,[[x,y-s*.86],[x+s*.27,y-s*.44],[x,y-s*.06],[x-s*.27,y-s*.44]],color,"#344b3e");poly(ctx,[[x,y-s*.86],[x,y-s*.06],[x-s*.27,y-s*.44]],"#ffffff38");
+}
+const characterRoles=new Set(["civilian","survivor","infected","zombie","horde","farmer","merchant","guard","medic","worker","robot","mage","mobile"]);
 function countBadge(ctx,x,y,count,s){
  const text="×"+count;ctx.font="bold "+Math.max(10,Math.min(17,s*.75))+"px sans-serif";
  const width=ctx.measureText(text).width+8,height=Math.max(14,Math.min(21,s*.95));
@@ -67,7 +201,7 @@ function isoMap(ctx,w,zoom,focus){
  const ground=["#849f50","#809f4e","#88a553","#7e9a4e","#90aa58","#829e50"];
  const path=["#c5a372","#bfa06c","#c9a771","#c2a16e"];
  const occupied=new Map();for(const e of w.entities){const k=e.x+","+e.y;if(!occupied.has(k))occupied.set(k,[]);occupied.get(k).push(e)}
- const sprites=[];
+ const sprites=[],mobile=movementTypes(w.spec),appearances=new Map(w.spec.types.map(t=>[t.id,appearanceFor(t,mobile.has(t.id))]));
  for(let x=0;x<nx;x++)for(let y=0;y<ny;y++){
   const [sx,sy]=p(x+.5,y+.5);if(sx<-tw||sx>W+tw||sy<-th||sy>H+th)continue;
   const h=visualHash(x,y)>>>0,onPath=(Math.abs(x-nx*.46)<1.4||Math.abs(y-ny*.49)<1.15);
@@ -102,10 +236,10 @@ function isoMap(ctx,w,zoom,focus){
    if((e.id>>>0)%5===0)for(let i=0;i<5;i++){const a=i*2.4;ellipse(ctx,sx+Math.cos(a)*s*.31,sy-s*1.1+Math.sin(a)*s*.24,s*.055,s*.042,"#edf0c4")}
    continue
   }
-  const color=palette[w.spec.types.findIndex(t=>t.id===e.type)%palette.length],id=e.type;
+  const color=palette[w.spec.types.findIndex(t=>t.id===e.type)%palette.length],role=appearances.get(e.type)||"unknown";
   if(e.stackCount)badges.push([sx,sy+s*.2,e.stackCount]);
   if(e.id===selected){ellipse(ctx,sx,sy+s*.1,s*.56,s*.24,"#f2e396");ellipse(ctx,sx,sy+s*.1,s*.43,s*.15,"#557247")}
-  if(/(^|_)(market|stall|shop)(_|$)/.test(id)){
+  if(role==="market"){
    // Open timber stall, striped original fabric and produce boxes.
    const c=roof[(visualHash(e.id,0)>>>0)%roof.length],a=s*.81,b=s*.38,h=s*1.06;
    const A=[sx-a,sy-b],B=[sx,sy],C=[sx+a,sy-b],D=[sx,sy-b*2];
@@ -121,30 +255,22 @@ function isoMap(ctx,w,zoom,focus){
     poly(ctx,[mix(L,F,a0),mix(L,F,a1),mix(K,R,a1),mix(K,R,a0)],"#e5cda085")}
    poly(ctx,[L,F,[F[0],F[1]+s*.17],[L[0],L[1]+s*.17]],"#c3a373");
    poly(ctx,[F,R,[R[0],R[1]+s*.17],[F[0],F[1]+s*.17]],c);
-  }else if(/(^|_)(shelter|house|depot|workshop|building)(_|$)/.test(id)){
+  }else if(role==="building"){
    const c=roof[(visualHash(e.id,0)>>>0)%roof.length],a=s*.63,b=s*.30,h=s*.76;
    poly(ctx,[[sx-a,sy-b],[sx,sy],[sx,sy-h],[sx-a,sy-b-h]],"#977452");
    poly(ctx,[[sx,sy],[sx+a,sy-b],[sx+a,sy-b-h],[sx,sy-h]],"#705239");
    poly(ctx,[[sx-a*1.13,sy-b-h],[sx,sy-h+s*.05],[sx+a*1.13,sy-b-h],[sx,sy-b*2-h-s*.34]],c);
    poly(ctx,[[sx-a*1.13,sy-b-h],[sx,sy-h+s*.05],[sx,sy-h+s*.18],[sx-a*1.13,sy-b-h+s*.14]],"#cdb88b");
    for(let i=0;i<3;i++)ellipse(ctx,sx+(i-1)*s*.22,sy-s*.16,s*.095,s*.075,["#e0b952","#8ab05c","#cb7252"][i]);
-  }else if(/(^|_)(field|crop|garden|farm)(_|$)/.test(id)){
+  }else if(role==="field"){
    poly(ctx,[[sx,sy-s*.32],[sx+s*.7,sy],[sx,sy+s*.32],[sx-s*.7,sy]],"#735238");
    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){const xx=sx+(i-j)*s*.19,yy=sy+(i+j)*s*.10;ellipse(ctx,xx,yy-s*.08,s*.09,s*.16,"#bdd368")}
-  }else if(/(^|_)(farmer|survivor|infected|zombie|horde|merchant|trader|citizen|villager|weaver|courier|worker|human|person|npc|guard|resident)(_|$)/.test(id)){
-   const shade=(visualHash(e.id,2)>>>0)%3,skin=["#e5bd88","#c89463","#ad7951"][shade];
-   ctx.lineCap="round";ctx.lineWidth=Math.max(1,s*.11);ctx.strokeStyle="#403c32";ctx.beginPath();ctx.moveTo(sx-s*.10,sy-s*.04);ctx.lineTo(sx-s*.13,sy-s*.28);ctx.moveTo(sx+s*.10,sy-s*.04);ctx.lineTo(sx+s*.10,sy-s*.28);ctx.stroke();
-   ellipse(ctx,sx-s*.13,sy-s*.015,s*.105,s*.05,"#544333");ellipse(ctx,sx+s*.13,sy-s*.015,s*.105,s*.05,"#544333");
-   ctx.strokeStyle=skin;ctx.lineWidth=Math.max(1,s*.10);ctx.beginPath();ctx.moveTo(sx-s*.18,sy-s*.54);ctx.lineTo(sx-s*.26,sy-s*.33);ctx.moveTo(sx+s*.18,sy-s*.54);ctx.lineTo(sx+s*.25,sy-s*.33);ctx.stroke();
-   poly(ctx,[[sx-s*.18,sy-s*.62],[sx+s*.18,sy-s*.62],[sx+s*.22,sy-s*.25],[sx-s*.22,sy-s*.25]],color,"#38463b");
-   poly(ctx,[[sx+s*.06,sy-s*.62],[sx+s*.18,sy-s*.62],[sx+s*.22,sy-s*.25],[sx+s*.08,sy-s*.25]],"#283a3640");
-   poly(ctx,[[sx-s*.20,sy-s*.36],[sx+s*.20,sy-s*.36],[sx+s*.21,sy-s*.31],[sx-s*.21,sy-s*.31]],"#705037");
-   ellipse(ctx,sx,sy-s*.76,s*.17,s*.19,skin);ellipse(ctx,sx,sy-s*.86,s*.18,s*.085,["#6a4530","#a46c42","#4c4031"][shade]);
-   if(shade===1){ellipse(ctx,sx,sy-s*.87,s*.25,s*.075,"#dcbb73");ellipse(ctx,sx,sy-s*.92,s*.15,s*.085,"#b99055")}
+  }else if(characterRoles.has(role)){
+   drawCharacter(ctx,sx,sy,s,e,role,color);
+  }else if(role==="animal"){
+   drawAnimal(ctx,sx,sy,s,e,color);
   }else{
-   // Arbitrary generated types remain generic colored markers instead of invented characters.
-   poly(ctx,[[sx,sy-s*.86],[sx+s*.27,sy-s*.44],[sx,sy-s*.06],[sx-s*.27,sy-s*.44]],color,"#344b3e");
-   poly(ctx,[[sx,sy-s*.86],[sx,sy-s*.06],[sx-s*.27,sy-s*.44]],"#ffffff38");
+   drawObject(ctx,sx,sy,s,role,color);
   }
  }
  for(const [x,y,count] of badges)countBadge(ctx,x,y,count,s);
@@ -170,22 +296,38 @@ function render(s){state=s;$("connection").textContent="Connected";$("author").h
  $("title").textContent=w.summary.name;$("day").textContent="Day "+w.summary.day+(s.running?" · Running":" · Paused");
  if(displayedRevision===s.revision)return;displayedRevision=s.revision;
  const metrics=$("metrics");metrics.replaceChildren();for(const t of w.spec.types){const m=node("div",undefined,"metric");m.append(node("strong",w.summary.counts[t.id]||0),node("span",t.label));metrics.append(m)}
- const types=JSON.stringify(w.spec.types.map(x=>[x.id,x.label]));if(types!==filterTypes){filterTypes=types;$("filter").replaceChildren(new Option("All types",""),...w.spec.types.map(t=>new Option(t.label,t.id)))}
+ const types=JSON.stringify(w.spec.types.map(x=>[x.id,x.label]));if(types!==filterTypes){filterTypes=types;$("filter").replaceChildren(new Option("All types",""),...w.spec.types.map(t=>new Option(t.label,t.id)));$("appearance-type").replaceChildren(...w.spec.types.map(t=>new Option(t.label,t.id)))}
  const exported=JSON.stringify(w.spec,null,2);if($("export").value!==exported)$("export").value=exported;
  drawMap(w);
- const mobile=new Set(w.spec.rules.flatMap(r=>r.effects.filter(e=>["approach","wander","disperse"].includes(e.op)).map(e=>r[e.side])));
+ const mobile=movementTypes(w.spec);
  const populations=new Map(),cells=new Map(),peak=new Map();
  for(const e of w.entities)if(mobile.has(e.type)){populations.set(e.type,(populations.get(e.type)||0)+1);const key=e.type+","+e.x+","+e.y;const count=(cells.get(key)||0)+1;cells.set(key,count);peak.set(e.type,Math.max(peak.get(e.type)||0,count))}
  const crowded=[...peak].filter(([type,count])=>count>=4&&count*2>=populations.get(type));
  $("map-crowding").hidden=!crowded.length;
  $("map-crowding").textContent=crowded.length?"Current gathering: "+crowded.map(([type,count])=>count+" "+type+" on one tile").join("; ")+". Review if unintended.":"";
- $("legend").replaceChildren(...w.spec.types.map((t,i)=>node("span","● "+t.label,"legend-"+i)));
+ refreshAppearance(w);
  $("events").replaceChildren(...w.events.slice().reverse().map(e=>node("p","Day "+e.day+" · "+e.label+" · #"+e.actor+(e.target?" → #"+e.target:"")+" · event "+e.id+(e.parents.length?" ← "+e.parents.join(", "):""),"rule")));
  $("rules").replaceChildren(...w.spec.rules.map(r=>node("div",r.label+" · "+r.actor+(r.target?" → "+r.target:"")+" · priority "+r.priority,"rule")));
  renderEntities();if(s.error)notice(s.error);
 }
+function refreshAppearance(w){
+ const mobile=movementTypes(w.spec);
+ $("legend").replaceChildren(...w.spec.types.map((t,i)=>node("span","● "+t.label+" · "+appearanceStyles[appearanceFor(t,mobile.has(t.id))],"legend-"+i)));
+ const t=w.spec.types.find(t=>t.id===$("appearance-type").value);if(!t)return;
+ $("appearance-style").value=visualOverrides.get(t.id)||"auto";
+ $("appearance-resolved").textContent="Current appearance: "+appearanceStyles[appearanceFor(t,mobile.has(t.id))]+".";
+}
+$("appearance-style").replaceChildren(...Object.entries(appearanceStyles).map(([id,label])=>new Option(label,id)));
+$("appearance-type").addEventListener("change",()=>{if(state?.world)refreshAppearance(state.world)});
+$("appearance-style").addEventListener("change",()=>{
+ if(!state?.world)return;
+ const type=$("appearance-type").value,choice=$("appearance-style").value;
+ if(!state.world.spec.types.some(t=>t.id===type)||!Object.hasOwn(appearanceStyles,choice))return;
+ if(choice==="auto")visualOverrides.delete(type);else visualOverrides.set(type,choice);
+ refreshAppearance(state.world);drawMap(state.world);
+});
 function renderEntities(){if(!state?.world)return;const w=state.world,root=$("entities"),prior=document.activeElement?.dataset?.entity;root.replaceChildren();
- for(const e of w.entities.filter(e=>!$("filter").value||e.type===$("filter").value)){const b=node("button","#"+e.id+" "+e.type+" · ("+e.x+", "+e.y+")","record");b.dataset.entity=e.id;b.onclick=()=>{selected=e.id;detail();drawMap(w)};root.append(b);if(String(e.id)===prior)b.focus({preventScroll:true})}detail()}
+ for(const e of w.entities.filter(e=>!$("filter").value||e.type===$("filter").value)){const b=node("button","#"+e.id+" "+e.type+" · ("+e.x+", "+e.y+")","record");b.dataset.entity=e.id;b.onclick=()=>{selected=e.id;$("appearance-type").value=e.type;refreshAppearance(w);detail();drawMap(w)};root.append(b);if(String(e.id)===prior)b.focus({preventScroll:true})}detail()}
 function detail(){
  const e=state?.world?.entities.find(e=>e.id===selected);$("detail").textContent=e?JSON.stringify(e,null,2):"Select an entity.";
  $("entity-activity").hidden=!e;

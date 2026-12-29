@@ -108,9 +108,19 @@ bounded per call (up to 300 seconds for CLI); no model runs during simulation.
 ### Isometric world view
 
 The Studio map defaults to an original procedural isometric (2.5D) canvas
-with shaded terrain, foliage, paths, character markers, crop plots and market
-canopies. Recognized entity types receive symbolic artwork; arbitrary types
-retain generic colored markers. Switch to Tactical grid for exact coordinates,
+with shaded terrain, foliage, paths, role-specific characters, crop plots and
+market canopies. Survivors have rugged clothes and packs; fictional zombies
+use an undead stance and palette, infected civilians wear visible markings,
+and horde leaders have distinct silhouettes. Farmers, merchants, guards,
+medics, workers, robots, fantasy adventurers, animals, vehicles, supply crates,
+requests and crystals have distinct procedural artwork. Appearance is resolved
+from the current type identifier, then its label, then movement rules for
+unknown types. A converted entity therefore changes appearance immediately.
+Unrecognized mobile entities get neutral silhouettes; unknown objects retain
+neutral markers. If an unusual type is misclassified, open **Character and
+object appearance** in the inspector, choose its type and an appearance, or
+select Automatic to reset. Overrides are browser-session-only, never saved as
+mechanics or sent to the server. Switch to Tactical grid for exact coordinates,
 or select an entity and focus/zoom for detail. Entity positions are sourced
 from the actual simulation, with tiny within-cell offsets to separate overlapping
 markers. Decorative terrain and paths do not affect movement, resources, or

@@ -89,6 +89,29 @@ def main():
                     expect(page.locator("#detail")).to_contain_text('"attrs"')
                     expect(page.locator("#entity-activity")).to_be_visible()
                     expect(page.locator("#entity-activity-list li").first).not_to_be_empty()
+                    # The role resolver uses IDs, labels and movement evidence;
+                    # all supported silhouettes must differ even at the same color.
+                    art=page.evaluate("""() => {
+                        const samples=[["zombie","Zombie",true,"zombie"],["infected_guard","Infected guard",true,"infected"],["civilian","Civilian",true,"civilian"],["horde_leader","Horde leader",true,"horde"],["zombie_hunter","Zombie hunter",true,"guard"],["farmer","Farmer",true,"farmer"],["unknown_1","Space robot",true,"robot"],["mystery_agent","Mystery agent",true,"mobile"],["mystery_object","Mystery object",false,"unknown"],["supply_cache","Supply cache",false,"cache"],["rescue_request","Rescue request",false,"request"],["alien_wolf","Alien wolf",true,"animal"],["supply_drone","Supply drone",true,"robot"]];
+                        const resolved=samples.map(([id,label,mobile,expected])=>[appearanceFor({id,label},mobile),expected]);
+                        const c=document.createElement("canvas");c.width=96;c.height=96;const ctx=c.getContext("2d");
+                        const pictures=[...characterRoles].map(role=>{ctx.clearRect(0,0,96,96);drawCharacter(ctx,48,82,36,{id:7},role,"#91e3a2");return c.toDataURL()});
+                        return {resolved,distinct:new Set(pictures).size,total:pictures.length};
+                    }""")
+                    assert all(actual==expected for actual,expected in art["resolved"]),art
+                    assert art["distinct"]==art["total"],art
+                    page.get_by_text("Character and object appearance",exact=True).click()
+                    page.locator("#appearance-type").select_option("survivor")
+                    expect(page.locator("#appearance-resolved")).to_contain_text("Survivor")
+                    before_visual=page.evaluate("JSON.stringify(state.world)")
+                    original_canvas=page.locator("#map").evaluate("(c) => c.toDataURL()")
+                    page.locator("#appearance-style").select_option("robot")
+                    expect(page.locator("#appearance-resolved")).to_contain_text("Robot / android")
+                    assert page.locator("#map").evaluate("(c) => c.toDataURL()")!=original_canvas
+                    assert page.evaluate("JSON.stringify(state.world)")==before_visual
+                    page.locator("#appearance-style").select_option("auto")
+                    expect(page.locator("#appearance-resolved")).to_contain_text("Survivor")
+                    assert page.locator("#map").evaluate("(c) => c.toDataURL()")==original_canvas
                     expect(page.locator("#map-view")).to_have_value("iso")
                     iso_pixels=page.locator("#map").evaluate("(c) => c.toDataURL()")
                     assert len(iso_pixels)>5000
